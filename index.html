@@ -87,28 +87,64 @@
   .msg { color: var(--accent); font-size: 13px; margin-top: 8px; min-height: 1em; }
 
   /* ===== クローゼット一覧 ===== */
+  /* シール帳のページ（うすい水玉の台紙） */
+  .book-head { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 8px; }
+  .book-head h2 { margin: 0; font-size: 18px; }
+  .book-head span { font-size: 12px; color: var(--sub); }
+  /* 種類の絞り込みは1列にして、横にスワイプできるようにする */
+  #filterChips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  #filterChips::-webkit-scrollbar { display: none; }
+  #filterChips .chip { flex: none; }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 18px 14px;
     margin-top: 12px;
-  }
-  .item {
-    background: var(--card);
-    border-radius: 12px;
-    overflow: hidden;
+    padding: 18px 14px;
+    background-color: var(--card);
+    background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px);
+    background-size: 16px 16px;
     border: 1px solid var(--line);
-    position: relative;
+    border-radius: 18px;
   }
-  .item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
-  .item .tags { font-size: 11px; color: var(--sub); padding: 6px; line-height: 1.4; }
-  .item .del {
-    position: absolute; top: 4px; right: 4px;
-    border: none; border-radius: 50%;
-    width: 24px; height: 24px;
-    background: rgba(255,255,255,0.85);
-    cursor: pointer;
+  /* シール1枚 */
+  .item {
+    border: none; background: none; padding: 0; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    font: inherit; color: inherit;
   }
+  .item img {
+    width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block;
+    background: #fff; border: 5px solid #fff; border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(43, 43, 43, .18);
+    transform: rotate(var(--tilt, 0deg));
+    transition: transform .15s;
+  }
+  .item:active img { transform: rotate(var(--tilt, 0deg)) scale(.95); }
+  .item .cap { font-size: 11px; color: var(--sub); display: flex; align-items: center; gap: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; flex: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .item img { animation: stick .35s ease-out both; }
+    @keyframes stick { from { opacity: 0; transform: rotate(var(--tilt, 0deg)) scale(1.15); } }
+  }
+
+  /* シールの詳しいところ（下から出てくるシート） */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(43, 43, 43, .45); z-index: 40; display: none; align-items: flex-end; justify-content: center; }
+  .sheet-bg.open { display: flex; }
+  .sheet { background: var(--bg); width: 100%; max-width: 480px; max-height: 90vh; overflow: auto; border-radius: 22px 22px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .sheet .close { float: right; border: none; background: none; color: var(--sub); font-size: 14px; cursor: pointer; padding: 4px; }
+  .sheet .big { display: block; width: 62%; margin: 28px auto 18px; aspect-ratio: 1 / 1; object-fit: cover; background: #fff; border: 7px solid #fff; border-radius: 16px; box-shadow: 0 4px 12px rgba(43, 43, 43, .2); transform: rotate(-2deg); }
+  .sheet .chip { cursor: default; }
+  .del-link { display: block; margin: 20px auto 0; border: none; background: none; color: var(--sub); font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .confirm { text-align: center; margin-top: 16px; font-size: 14px; }
+  .confirm button { margin: 10px 6px 0; border-radius: 999px; padding: 8px 18px; font-size: 14px; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .confirm .danger { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* 自分でタグを作る */
+  .chip.add-chip { border-style: dashed; color: var(--accent); }
+  .new-tag { display: flex; gap: 8px; margin-top: 8px; }
+  .new-tag input { flex: 1; padding: 10px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+  .new-tag button { border: none; border-radius: 12px; padding: 0 16px; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
   .empty { color: var(--sub); text-align: center; margin-top: 40px; }
 
   /* ===== 下のナビゲーション ===== */
@@ -260,6 +296,7 @@
       <button class="btn" type="button" id="migrateBtn">倉庫に引っ越す</button>
       <div class="msg" id="migrateMsg"></div>
     </div>
+    <div class="book-head"><h2>わたしのシール帳</h2><span id="bookCount"></span></div>
     <div class="chips" id="filterChips"></div>
     <div class="grid" id="closetGrid"></div>
   </section>
@@ -280,6 +317,12 @@
 
     <div class="label">雰囲気（いくつでも）</div>
     <div class="chips" id="vibeChips"></div>
+    <!-- 「＋ タグを作る」を押すと出てくる入力欄 -->
+    <div class="new-tag" id="newTagRow" hidden>
+      <input id="newTagInput" maxlength="12" placeholder="例：量産型、y2k">
+      <button type="button" id="newTagBtn">追加</button>
+    </div>
+    <div class="msg" id="tagMsg"></div>
 
     <div class="label">色（1つ）</div>
     <div class="chips" id="colorChips"></div>
@@ -289,8 +332,21 @@
   </section>
 </main>
 
+<!-- シールの詳しいところ -->
+<div class="sheet-bg" id="detailSheet"><div class="sheet" role="dialog" aria-label="シールの詳細">
+  <button class="close" type="button" id="detailClose">とじる</button>
+  <img class="big" id="detailImg" alt="">
+  <div class="chips" id="detailTags"></div>
+  <button class="del-link" type="button" id="detailDel">このシールを削除する</button>
+  <div class="confirm" id="detailConfirm" hidden>
+    本当に削除する？（元に戻せへんよ）<br>
+    <button type="button" id="detailCancel">やめる</button>
+    <button type="button" class="danger" id="detailYes">削除する</button>
+  </div>
+</div></div>
+
 <nav>
-  <button class="on" data-screen="closetScreen">クローゼット</button>
+  <button class="on" data-screen="closetScreen">シール帳</button>
   <button data-screen="addScreen">＋ 服を登録</button>
 </nav>
 
@@ -300,7 +356,8 @@
 // ==============================
 const TYPES   = ["トップス", "ボトムス", "ワンピース", "アウター", "靴", "バッグ", "アクセ"];
 const SEASONS = ["春", "夏", "秋", "冬"];
-const VIBES   = ["メンズライク", "カジュアル", "綺麗め", "海外ガール", "ダル着", "女の子らしい", "韓国っぽ"];
+// 雰囲気タグ：みんな共通の11個（男の人も選べるように後ろ4つを追加）
+const VIBES   = ["メンズライク", "カジュアル", "綺麗め", "海外ガール", "ダル着", "女の子らしい", "韓国っぽ", "ストリート", "古着", "モード", "アメカジ"];
 const COLORS  = ["白", "黒", "グレー", "ベージュ", "ブラウン", "ネイビー", "青", "緑", "赤", "ピンク", "黄", "紫", "柄"];
 
 const STORAGE_KEY = "closet-items";
@@ -474,8 +531,10 @@ document.getElementById("saveBtn").addEventListener("click", async e => {
     });
     resetForm();
     msg.textContent = "保存したよ！";
+    sessionTags = [];
     await loadMyClothes();
     renderCloset();
+    renderVibeChips();
   } catch (err) {
     console.warn(err);
     msg.textContent = "保存できへんかった…ネットにつながってるか確認してね";
@@ -489,6 +548,8 @@ function resetForm() {
   document.getElementById("photoInput").value = "";
   document.getElementById("photoBox").textContent = "📷 タップして写真を撮る";
   document.querySelectorAll("#addScreen .chip").forEach(c => c.classList.remove("on"));
+  document.getElementById("newTagRow").hidden = true;
+  document.getElementById("tagMsg").textContent = "";
 }
 
 // ==============================
@@ -514,47 +575,166 @@ function renderFilter() {
 
 function renderCloset() {
   const grid = document.getElementById("closetGrid");
+  document.getElementById("bookCount").textContent = myClothes.length ? myClothes.length + "枚" : "";
   let items = myClothes;
   if (currentFilter !== "すべて") {
     items = items.filter(i => i.type === currentFilter);
   }
 
   if (items.length === 0) {
-    grid.innerHTML = '<p class="empty" style="grid-column: 1 / -1;">まだ服がないよ。下の「＋ 服を登録」から追加してね</p>';
+    grid.innerHTML = '<p class="empty" style="grid-column: 1 / -1; margin: 24px 0;">まだシールがないよ。下の「＋ 服を登録」から作ってね</p>';
     return;
   }
 
   grid.innerHTML = "";
   // 新しく登録した順（読み込むときに並べ替え済み）
   items.forEach(item => {
-    const card = document.createElement("div");
+    const card = document.createElement("button");
+    card.type = "button";
     card.className = "item";
+    card.setAttribute("aria-label", item.type + "のシールを見る");
+    card.addEventListener("click", () => openDetail(item));
 
     const img = document.createElement("img");
     img.src = item.photo;
-    img.alt = item.type;
+    img.alt = "";
+    // シール帳っぽく少し傾ける（毎回同じ傾きになるよう、IDから決める）
+    img.style.setProperty("--tilt", tiltOf(item.id) + "deg");
 
-    const tags = document.createElement("div");
-    tags.className = "tags";
-    tags.textContent = [item.type, item.color, ...item.seasons, ...item.vibes].filter(Boolean).join(" / ");
+    // 下に「色の丸＋種類」だけ出す（タグはタップしたら見られる）
+    const cap = document.createElement("span");
+    cap.className = "cap";
+    cap.innerHTML = colorDot(item.color) + "<span></span>";
+    cap.lastChild.textContent = item.type;
 
-    const del = document.createElement("button");
-    del.className = "del";
-    del.textContent = "×";
-    del.setAttribute("aria-label", "削除");
-    del.addEventListener("click", async () => {
-      if (!confirm("この服を削除する？")) return;
-      const { error } = await db.from("clothes").delete().eq("id", item.id);
-      if (error) { alert("削除できへんかった…"); return; }
-      await db.storage.from("clothes").remove([item.path]);
-      myClothes = myClothes.filter(c => c.id !== item.id);
-      renderCloset();
-    });
-
-    card.append(img, tags, del);
+    card.append(img, cap);
     grid.appendChild(card);
   });
 }
+
+// IDから -4〜4度の傾きを決める
+function tiltOf(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return (h % 9) - 4;
+}
+
+// 色の名前 → 色の丸
+const COLOR_HEX = { "白":"#ffffff", "黒":"#2b2b2b", "グレー":"#9a9a9a", "ベージュ":"#e3d3b8", "ブラウン":"#8b5e3c", "ネイビー":"#1f2f5a", "青":"#4a7fd0", "緑":"#5a9a5a", "赤":"#d24a4a", "ピンク":"#f2a7b8", "黄":"#f2d14a", "紫":"#8e6bbf" };
+function colorDot(color) {
+  if (!color) return "";
+  const bg = color === "柄"
+    ? "conic-gradient(#d24a4a, #f2d14a, #5a9a5a, #4a7fd0, #8e6bbf, #d24a4a)"
+    : (COLOR_HEX[color] || "#ccc");
+  return '<i class="dot" style="background:' + bg + '"></i>';
+}
+
+// ==============================
+// シールの詳しいところ（タップすると下から出てくる）
+// ==============================
+let detailItem = null;
+
+function openDetail(item) {
+  detailItem = item;
+  document.getElementById("detailImg").src = item.photo;
+  const box = document.getElementById("detailTags");
+  box.innerHTML = "";
+  [item.type, item.color, ...item.seasons, ...item.vibes].filter(Boolean).forEach(t => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = t;
+    box.appendChild(c);
+  });
+  document.getElementById("detailConfirm").hidden = true;
+  document.getElementById("detailDel").hidden = false;
+  document.getElementById("detailSheet").classList.add("open");
+}
+function closeDetail() {
+  document.getElementById("detailSheet").classList.remove("open");
+  detailItem = null;
+}
+document.getElementById("detailClose").addEventListener("click", closeDetail);
+// シートの外（暗いところ）を押しても閉じる
+document.getElementById("detailSheet").addEventListener("click", e => {
+  if (e.target.id === "detailSheet") closeDetail();
+});
+document.getElementById("detailDel").addEventListener("click", () => {
+  document.getElementById("detailDel").hidden = true;
+  document.getElementById("detailConfirm").hidden = false;
+});
+document.getElementById("detailCancel").addEventListener("click", () => {
+  document.getElementById("detailConfirm").hidden = true;
+  document.getElementById("detailDel").hidden = false;
+});
+document.getElementById("detailYes").addEventListener("click", async e => {
+  const item = detailItem; if (!item) return;
+  const btn = e.currentTarget; btn.disabled = true;
+  const { error } = await db.from("clothes").delete().eq("id", item.id);
+  btn.disabled = false;
+  if (error) { btn.textContent = "削除できへんかった…もう一回"; return; }
+  btn.textContent = "削除する";
+  await db.storage.from("clothes").remove([item.path]);
+  myClothes = myClothes.filter(c => c.id !== item.id);
+  closeDetail();
+  renderCloset();
+});
+
+// ==============================
+// 雰囲気タグ：共通の11個＋自分で作ったタグ
+// ==============================
+let sessionTags = []; // 今回作ったけど、まだ服に付けて保存してないタグ
+
+// 自分の服に付いてる「共通じゃないタグ」＝自分で作ったタグ
+function myCustomTags() {
+  const set = new Set();
+  myClothes.forEach(c => c.vibes.forEach(v => { if (!VIBES.includes(v)) set.add(v); }));
+  sessionTags.forEach(t => set.add(t));
+  return [...set];
+}
+
+function renderVibeChips() {
+  const selected = getSelected("vibeChips");
+  makeChips("vibeChips", [...VIBES, ...myCustomTags()], true);
+  // 選んでた状態を戻す
+  document.querySelectorAll("#vibeChips .chip").forEach(c => {
+    if (selected.includes(c.textContent)) c.classList.add("on");
+  });
+  // 最後に「＋ タグを作る」ボタン
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "chip add-chip";
+  add.textContent = "＋ タグを作る";
+  add.addEventListener("click", () => {
+    const row = document.getElementById("newTagRow");
+    row.hidden = !row.hidden;
+    if (!row.hidden) document.getElementById("newTagInput").focus();
+  });
+  document.getElementById("vibeChips").appendChild(add);
+}
+
+function addCustomTag() {
+  const input = document.getElementById("newTagInput");
+  const msg = document.getElementById("tagMsg");
+  const name = input.value.trim();
+  if (!name) { msg.textContent = "タグの名前を入れてね"; return; }
+  if (name.length > 12) { msg.textContent = "12文字までにしてね"; return; }
+  msg.textContent = "";
+  if (![...VIBES, ...myCustomTags()].includes(name)) sessionTags.push(name);
+  renderVibeChips();
+  // 作ったタグは選んだ状態にする
+  document.querySelectorAll("#vibeChips .chip").forEach(c => {
+    if (c.textContent === name) c.classList.add("on");
+  });
+  input.value = "";
+  document.getElementById("newTagRow").hidden = true;
+}
+document.getElementById("newTagBtn").addEventListener("click", addCustomTag);
+document.getElementById("newTagInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); addCustomTag(); }
+});
+document.getElementById("newTagInput").addEventListener("input", () => {
+  document.getElementById("tagMsg").textContent = "";
+});
 
 // ==============================
 // 引っ越し：スマホの中（localStorage）の服を倉庫に移す
@@ -775,7 +955,7 @@ async function showUser(session) {
 
   // 自分の服を倉庫から読み込んで表示
   document.getElementById("closetGrid").innerHTML = '<p class="empty" style="grid-column: 1 / -1;">読み込み中…</p>';
-  loadMyClothes().then(() => { renderCloset(); showMigrateBox(); });
+  loadMyClothes().then(() => { renderCloset(); renderVibeChips(); showMigrateBox(); });
 
   // ヘッダーに自分のユーザー名を出す
   const { data } = await db.from("profiles")
@@ -795,7 +975,7 @@ setupSignupOptions();
 migrateFromTempVersion();
 makeChips("typeChips", TYPES, false);
 makeChips("seasonChips", SEASONS, true);
-makeChips("vibeChips", VIBES, true);
+renderVibeChips();
 makeChips("colorChips", COLORS, false);
 renderFilter();
 </script>
