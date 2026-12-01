@@ -399,6 +399,25 @@
   .pf-sample { display: flex; justify-content: center; padding: 10px 0 2px; }
   .pf-sample img { height: 110px; object-fit: contain; }
   .user-bar .name { border: none; background: none; padding: 4px 2px; color: var(--sub); text-decoration: underline; cursor: pointer; font-size: 12px; }
+
+  /* ===== 雑誌 ===== */
+  #magScreen { padding-bottom: 90px; }
+  .mag-mast { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid var(--text); padding: 6px 2px 6px; margin-bottom: 10px; }
+  .mag-mast b { font-size: 26px; letter-spacing: .08em; color: var(--accent); }
+  .mag-mast span { font-size: 12px; color: var(--sub); }
+  .mag-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (min-width: 640px) { .mag-grid { grid-template-columns: repeat(3, 1fr); } }
+  .mag-card { border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 8px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+  .mag-card .board-stage { width: 100%; margin: 0; border-radius: 10px; }
+  .mag-card .board-date { font-size: 15px; left: 8px; top: 6px; }
+  .mag-card .board-date small { font-size: 10px; }
+  .mag-card .board-memo { font-size: 10px; padding: 4px 6px; }
+  .mag-info { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--sub); }
+  .mag-info .badge { font-size: 10px; border-radius: 999px; padding: 2px 8px; background: var(--accent-bg); color: var(--accent); white-space: nowrap; }
+  .mag-author { margin: 4px 0 8px; font-size: 14px; color: var(--sub); }
+  .coorde-big { max-width: 360px; }
+  /* 保存したコーデのシール（見るだけ）：真ん中を基準に置く */
+  .ro-sticker { position: absolute; transform-origin: 50% 50%; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(43, 43, 43, .25)); }
 </style>
 </head>
 <body class="loading">
@@ -544,8 +563,19 @@
 
     <div class="label" style="margin-top:14px">雑誌に載せる？</div>
     <div class="chips" id="boardVis"></div>
-    <button class="btn" type="button" id="boardSave">台紙を保存</button>
+    <button class="btn" type="button" id="boardSave">コーデを保存</button>
     <div class="msg" id="boardMsg"></div>
+  </section>
+
+  <!-- ========== 雑誌（保存したコーデを見る） ========== -->
+  <section id="magScreen" class="screen">
+    <div class="mag-mast"><b class="hand">STICKER MAG</b><span>みんなのコーデ帳</span></div>
+    <div class="tips-tabs" id="magTabs">
+      <button type="button" class="chip on" data-tab="public">みんな</button>
+      <button type="button" class="chip" data-tab="friends">友だち</button>
+      <button type="button" class="chip" data-tab="mine">わたし</button>
+    </div>
+    <div class="mag-grid" id="magGrid"></div>
   </section>
 
 </main>
@@ -700,6 +730,24 @@
   <p class="msg" id="profileMsg"></p>
 </div></div>
 
+<!-- コーデを大きく見る -->
+<div class="sheet-bg" id="coordeSheet"><div class="sheet" role="dialog" aria-label="コーデを見る">
+  <button class="close" type="button" id="coordeClose">とじる</button>
+  <p class="mag-author" id="coordeAuthor"></p>
+  <div class="board-stage coorde-big" id="coordeBig"></div>
+  <div id="coordeMineTools" hidden>
+    <div class="label" style="margin-top:14px">だれに見せる？</div>
+    <div class="chips" id="coordeVis"></div>
+    <button class="del-link" type="button" id="coordeDel">このコーデを削除する</button>
+    <div class="confirm" id="coordeConfirm" hidden>
+      本当に削除する？（元に戻せへんよ）<br>
+      <button type="button" id="coordeCancel">やめる</button>
+      <button type="button" class="danger" id="coordeYes">削除する</button>
+    </div>
+  </div>
+  <p class="msg" id="coordeMsg"></p>
+</div></div>
+
 <!-- シールの詳しいところ -->
 <div class="sheet-bg" id="detailSheet"><div class="sheet" role="dialog" aria-label="シールの詳細">
   <button class="close" type="button" id="detailClose">とじる</button>
@@ -720,6 +768,7 @@
 <nav>
   <button class="on" data-screen="closetScreen">シール帳</button>
   <button data-screen="boardScreen">台紙</button>
+  <button data-screen="magScreen">雑誌</button>
   <button data-screen="addScreen">＋ 服を登録</button>
 </nav>
 
@@ -2488,12 +2537,193 @@ document.getElementById("boardSave").addEventListener("click", async e => {
       entries.map(([cat, it]) => ({ coorde_id: c.id, cloth_id: it.cloth.id, category: cat }))
     );
     if (e2) { await db.from("coordes").delete().eq("id", c.id); throw e2; } // 半分だけ保存されないように片付ける
-    msg.textContent = "「" + VIS_NAMES[board.vis] + "」で保存したよ！";
+    msg.innerHTML = "「" + VIS_NAMES[board.vis] + "」で保存したよ！ <a href=\"#\" id=\"toMyMag\">雑誌で見る</a>";
+    document.getElementById("toMyMag").addEventListener("click", ev => {
+      ev.preventDefault();
+      magTab = "mine";
+      document.querySelectorAll("#magTabs .chip").forEach(t => t.classList.toggle("on", t.dataset.tab === "mine"));
+      document.querySelector('nav button[data-screen="magScreen"]').click();
+    });
   } catch (err) {
     console.warn(err);
     msg.textContent = "保存できへんかった…ネットにつながってるか確認してね";
   }
   btn.disabled = false;
+});
+
+// ==============================
+// 雑誌：保存したコーデを見る
+// みんな＝公開、友だち＝お互いにお気に入りの人の「友だちだけ」、わたし＝自分のコーデ全部
+// （見ていいかどうかは倉庫の鍵のルールが決めるので、ここでは並べるだけ）
+// ==============================
+let magTab = "public";
+let magList = [];
+
+document.querySelectorAll("#magTabs .chip").forEach(tab => tab.addEventListener("click", () => {
+  magTab = tab.dataset.tab;
+  document.querySelectorAll("#magTabs .chip").forEach(t => t.classList.toggle("on", t === tab));
+  loadMagazine();
+}));
+
+async function fetchCoordes(tab) {
+  let q = db.from("coordes").select("*").order("created_at", { ascending: false }).limit(40);
+  if (tab === "mine") q = q.eq("user_id", currentUser.id);
+  if (tab === "public") q = q.eq("visibility", "public");
+  if (tab === "friends") q = q.eq("visibility", "friends").neq("user_id", currentUser.id);
+  const { data: coordes, error } = await q;
+  if (error) throw error;
+  if (!coordes.length) return [];
+
+  // 使っている服のシール（自分の服はもう読み込んである。ほかの人の服だけ取ってくる）
+  const clothMap = {};
+  myClothes.forEach(c => clothMap[c.id] = c);
+  const need = [...new Set(coordes.flatMap(c => (c.layout.items || []).map(i => i.clothId)))].filter(id => !clothMap[id]);
+  if (need.length) {
+    const { data: others } = await db.from("clothes").select("id, image_path").in("id", need);
+    if (others && others.length) {
+      const { data: signed } = await db.storage.from("clothes").createSignedUrls(others.map(o => o.image_path), 60 * 60);
+      const urls = {};
+      (signed || []).forEach(s => { if (s.signedUrl) urls[s.path] = s.signedUrl; });
+      others.forEach(o => clothMap[o.id] = { id: o.id, photo: urls[o.image_path] || "", isRaw: o.image_path.endsWith(".cut.png") });
+    }
+  }
+  // だれのコーデか
+  const userIds = [...new Set(coordes.map(c => c.user_id))];
+  const { data: profiles } = await db.from("profiles").select("id, username, display_name").in("id", userIds);
+  const who = {};
+  (profiles || []).forEach(p => who[p.id] = p);
+
+  return coordes.map(c => ({ coorde: c, clothMap, author: who[c.user_id] }));
+}
+
+// 保存したコーデを、台紙と同じ見た目で描く（見るだけ）
+function renderCoordeInto(stage, entry) {
+  const c = entry.coorde, layout = c.layout || {};
+  stage.innerHTML = '<svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg><canvas class="doll-canvas" hidden></canvas>';
+  drawDollInto(stage, cleanDoll(layout.doll));
+  (layout.items || []).forEach(it => {
+    const cloth = entry.clothMap[it.clothId];
+    if (!cloth || !cloth.photo) return; // 服が削除されていたら飛ばす
+    const img = new Image();
+    img.src = cloth.photo;
+    img.alt = "";
+    img.className = "ro-sticker";
+    img.style.left = (it.x / BOARD_W * 100) + "%";
+    img.style.top = (it.y / BOARD_H * 100) + "%";
+    img.style.width = (it.w / BOARD_W * 100) + "%";
+    img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
+    img.style.zIndex = it.z || 10;
+    if (cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
+    stage.appendChild(img);
+  });
+  const d = c.date ? new Date(c.date + "T00:00:00") : new Date(c.created_at);
+  const W = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const date = document.createElement("div");
+  date.className = "board-date hand";
+  date.innerHTML = (d.getMonth() + 1) + "." + d.getDate() + "<small>" + W[d.getDay()] + "</small>";
+  stage.appendChild(date);
+  if (c.memo) {
+    const memo = document.createElement("div");
+    memo.className = "board-memo hand";
+    memo.textContent = c.memo;
+    stage.appendChild(memo);
+  }
+}
+
+async function loadMagazine() {
+  const grid = document.getElementById("magGrid");
+  grid.innerHTML = '<p class="empty" style="grid-column:1/-1">読み込み中…</p>';
+  try {
+    magList = await fetchCoordes(magTab);
+  } catch (err) {
+    console.warn(err);
+    grid.innerHTML = '<p class="empty" style="grid-column:1/-1">読み込めへんかった…ネットを確認してね</p>';
+    return;
+  }
+  if (!magList.length) {
+    const empty = {
+      public: "まだ公開されたコーデはないよ。台紙で「公開」にして保存すると、ここに載るよ",
+      friends: "友だちのコーデはまだないよ（お気に入り登録はこれから作るよ）",
+      mine: "まだ保存したコーデはないよ。台紙でコーデを組んで保存してね"
+    }[magTab];
+    grid.innerHTML = '<p class="empty" style="grid-column:1/-1">' + empty + "</p>";
+    return;
+  }
+  grid.innerHTML = "";
+  magList.forEach(entry => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "mag-card";
+    const stage = document.createElement("div");
+    stage.className = "board-stage";
+    card.appendChild(stage);
+    const info = document.createElement("div");
+    info.className = "mag-info";
+    const name = document.createElement("span");
+    name.textContent = entry.author ? "@" + entry.author.username : "";
+    info.appendChild(name);
+    if (magTab === "mine") {
+      const b = document.createElement("span");
+      b.className = "badge";
+      b.textContent = VIS_NAMES[entry.coorde.visibility] || "";
+      info.appendChild(b);
+    }
+    card.appendChild(info);
+    card.addEventListener("click", () => openCoorde(entry));
+    grid.appendChild(card);
+    renderCoordeInto(stage, entry);
+  });
+}
+
+// ---------- コーデを大きく見る ----------
+let openEntry = null;
+function openCoorde(entry) {
+  openEntry = entry;
+  const mine = entry.coorde.user_id === currentUser.id;
+  document.getElementById("coordeAuthor").textContent = entry.author ? "@" + entry.author.username + " のコーデ" : "";
+  renderCoordeInto(document.getElementById("coordeBig"), entry);
+  document.getElementById("coordeMineTools").hidden = !mine;
+  document.getElementById("coordeConfirm").hidden = true;
+  document.getElementById("coordeDel").hidden = false;
+  document.getElementById("coordeMsg").textContent = "";
+  if (mine) renderCoordeVis();
+  document.getElementById("coordeSheet").classList.add("open");
+}
+function renderCoordeVis() {
+  const box = document.getElementById("coordeVis");
+  box.innerHTML = "";
+  Object.entries(VIS_NAMES).forEach(([k, name]) => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip" + (openEntry.coorde.visibility === k ? " on" : "");
+    c.textContent = name;
+    c.addEventListener("click", async () => {
+      const { error } = await db.from("coordes").update({ visibility: k }).eq("id", openEntry.coorde.id);
+      if (error) { document.getElementById("coordeMsg").textContent = "変えられへんかった…"; return; }
+      openEntry.coorde.visibility = k;
+      renderCoordeVis();
+      document.getElementById("coordeMsg").textContent = "「" + name + "」にしたよ";
+      loadMagazine();
+    });
+    box.appendChild(c);
+  });
+}
+document.getElementById("coordeClose").addEventListener("click", () => document.getElementById("coordeSheet").classList.remove("open"));
+document.getElementById("coordeSheet").addEventListener("click", e => { if (e.target.id === "coordeSheet") e.target.classList.remove("open"); });
+document.getElementById("coordeDel").addEventListener("click", () => {
+  document.getElementById("coordeDel").hidden = true;
+  document.getElementById("coordeConfirm").hidden = false;
+});
+document.getElementById("coordeCancel").addEventListener("click", () => {
+  document.getElementById("coordeConfirm").hidden = true;
+  document.getElementById("coordeDel").hidden = false;
+});
+document.getElementById("coordeYes").addEventListener("click", async () => {
+  // コーデに使った服の記録（coorde_items）は、コーデを消すと自動で消える
+  const { error } = await db.from("coordes").delete().eq("id", openEntry.coorde.id);
+  if (error) { document.getElementById("coordeMsg").textContent = "削除できへんかった…"; return; }
+  document.getElementById("coordeSheet").classList.remove("open");
+  loadMagazine();
 });
 
 // ==============================
@@ -2507,6 +2737,7 @@ document.querySelectorAll("nav button").forEach(btn => {
     document.getElementById(btn.dataset.screen).classList.add("on");
     document.getElementById("msg").textContent = "";
     if (btn.dataset.screen === "boardScreen") { document.getElementById("boardMsg").textContent = ""; renderBoard(); }
+    if (btn.dataset.screen === "magScreen") loadMagazine();
   });
 });
 
