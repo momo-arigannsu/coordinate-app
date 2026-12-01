@@ -220,6 +220,68 @@
   }
   .migrate p { margin: 0; font-size: 14px; line-height: 1.6; }
   .migrate .btn { margin-top: 12px; }
+
+  /* hidden を付けたものは、ほかの見た目の指定より優先して必ず隠す */
+  [hidden] { display: none !important; }
+
+  /* ===== シール工房（背景を消す・形で切る） ===== */
+  .photo-box img { object-fit: contain; }
+  .photo-box.has-sticker {
+    border-style: solid;
+    background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px);
+    background-size: 16px 16px;
+  }
+  .studio-stage {
+    position: relative; width: 100%; max-width: 340px; aspect-ratio: 1 / 1; margin: 8px auto 0;
+    border-radius: 18px; background-color: var(--card);
+    background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px); background-size: 16px 16px;
+  }
+  .studio-stage img { position: absolute; inset: 12%; width: 76%; height: 76%; object-fit: contain; }
+  .studio-stage img.cut { filter: drop-shadow(0 3px 4px rgba(43, 43, 43, .25)); }
+  /* チョキチョキ演出：点線の切り取り線と、そのまわりを進むハサミ */
+  .cutline { position: absolute; inset: 9%; width: 82%; height: 82%; pointer-events: none; }
+  .cutline rect { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .scissors { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; left: 9%; top: 9%; color: var(--accent); pointer-events: none; }
+  .studio-stage:not(.cutting) .cutline, .studio-stage:not(.cutting) .scissors { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cutting .cutline rect { animation: march 1s linear infinite; }
+    @keyframes march { to { stroke-dashoffset: -22; } }
+    .cutting .scissors { animation: around 3.2s linear infinite; }
+    @keyframes around {
+      0%   { left: 9%;  top: 9%;  transform: rotate(0deg); }
+      25%  { left: 91%; top: 9%;  transform: rotate(0deg); }
+      25.1%{ transform: rotate(90deg); }
+      50%  { left: 91%; top: 91%; transform: rotate(90deg); }
+      50.1%{ transform: rotate(180deg); }
+      75%  { left: 9%;  top: 91%; transform: rotate(180deg); }
+      75.1%{ transform: rotate(270deg); }
+      100% { left: 9%;  top: 9%;  transform: rotate(270deg); }
+    }
+    .cutting .blade-a { animation: snipA .35s ease-in-out infinite alternate; transform-origin: 12px 12px; }
+    .cutting .blade-b { animation: snipB .35s ease-in-out infinite alternate; transform-origin: 12px 12px; }
+    @keyframes snipA { to { transform: rotate(-14deg); } }
+    @keyframes snipB { to { transform: rotate(14deg); } }
+  }
+  .studio-status { text-align: center; font-size: 15px; margin: 14px 0 4px; min-height: 1.4em; }
+  .studio-status.hand { color: var(--accent); font-weight: bold; letter-spacing: .08em; }
+  .studio-sub { text-align: center; font-size: 12px; color: var(--sub); margin: 0 0 8px; min-height: 1em; }
+  .studio-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .btn.sub { background: var(--card); color: var(--accent); border: 1px solid var(--accent); }
+  .shape-chips { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+
+  /* 切り抜いたシール（服の形の白フチ）は四角い枠を付けない */
+  .item img.cut, .sheet .big.cut {
+    background: none; border: none; border-radius: 0; box-shadow: none; object-fit: contain;
+    filter: drop-shadow(0 2px 3px rgba(43, 43, 43, .25));
+  }
+
+  /* 撮影のコツ */
+  .tips-tabs { display: flex; gap: 8px; margin: 8px 0 12px; }
+  .tips-tabs .chip { flex: 1; text-align: center; }
+  .tips-list { margin: 0; padding: 0; list-style: none; }
+  .tips-list li { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 8px; font-size: 14px; line-height: 1.6; }
+  .tips-list .num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+  .tips-hide { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 12px; color: var(--sub); margin-top: 10px; }
 </style>
 </head>
 <body class="loading">
@@ -305,9 +367,9 @@
   <section id="addScreen" class="screen">
     <h2>服を登録</h2>
 
-    <label class="photo-box" id="photoBox" for="photoInput">📷 タップして写真を撮る</label>
-    <!-- capture="environment" でスマホなら背面カメラが開く。PCならファイル選択 -->
-    <input type="file" id="photoInput" accept="image/*" capture="environment">
+    <button type="button" class="photo-box" id="photoBox">📷 タップして写真を撮る</button>
+    <!-- スマホは「写真を撮る／写真を選ぶ」を選べる。PCならファイル選択 -->
+    <input type="file" id="photoInput" accept="image/*">
 
     <div class="label">種類（1つ）</div>
     <div class="chips" id="typeChips"></div>
@@ -331,6 +393,60 @@
     <div class="msg" id="msg"></div>
   </section>
 </main>
+
+<!-- 撮影のコツ -->
+<div class="sheet-bg" id="tipsSheet"><div class="sheet" role="dialog" aria-label="撮影のコツ">
+  <button class="close" type="button" id="tipsClose">とじる</button>
+  <h2 style="margin-top:4px">きれいなシールにする撮り方</h2>
+  <div class="tips-tabs">
+    <button type="button" class="chip on" data-tips="hanger">ハンガーで撮る</button>
+    <button type="button" class="chip" data-tips="flat">平置きで撮る</button>
+  </div>
+  <ul class="tips-list" id="tipsHanger">
+    <li><span class="num">1</span><span>ドアや白っぽい壁にハンガーでかける。うしろに物が写らないほど、きれいに切り抜ける</span></li>
+    <li><span class="num">2</span><span>服のまん前に立って、まっすぐ撮る。服が画面いっぱいになるくらい近づいてOK</span></li>
+    <li><span class="num">3</span><span>薄手の服は、袖口をマスキングテープで壁に軽く留めると袖の形が見える</span></li>
+    <li><span class="num">4</span><span>明るい窓ぎわで、フラッシュなしで撮ると色がきれいに出る</span></li>
+  </ul>
+  <ul class="tips-list" id="tipsFlat" hidden>
+    <li><span class="num">1</span><span>白いシーツや無地の床に置く。服と違う色の上に置くと切り抜きやすい</span></li>
+    <li><span class="num">2</span><span>袖は体に沿わせて、少しだけ斜め下に広げる（人形の腕と同じくらい）</span></li>
+    <li><span class="num">3</span><span>シワを手でのばしてから、真上からまっすぐ撮る</span></li>
+    <li><span class="num">4</span><span>自分の影が服にかからないように、明るい場所で撮る</span></li>
+  </ul>
+  <button class="btn" type="button" id="tipsGo">写真を撮る・選ぶ</button>
+  <label class="tips-hide"><input type="checkbox" id="tipsHide"> 次から出さない</label>
+</div></div>
+
+<!-- シール工房：背景を消して、シールに仕上げる -->
+<div class="sheet-bg" id="studioSheet"><div class="sheet" role="dialog" aria-label="シールを作る">
+  <button class="close" type="button" id="studioClose">やめる</button>
+  <h2 style="margin-top:4px">シールを作る</h2>
+  <div class="studio-stage" id="studioStage">
+    <img id="studioImg" alt="作っているシール">
+    <svg class="cutline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="6" vector-effect="non-scaling-stroke"/></svg>
+    <svg class="scissors" viewBox="0 0 24 24" aria-hidden="true">
+      <g class="blade-a"><path d="M12 12 L23 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="17" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 15 L12 12" stroke="currentColor" stroke-width="2"/></g>
+      <g class="blade-b"><path d="M12 12 L23 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="7" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 9 L12 12" stroke="currentColor" stroke-width="2"/></g>
+    </svg>
+  </div>
+  <p class="studio-status" id="studioStatus"></p>
+  <p class="studio-sub" id="studioSub"></p>
+
+  <!-- 切り抜けたとき -->
+  <div class="studio-actions" id="cutActions" hidden>
+    <button class="btn" type="button" id="cutOk">このシールでOK！</button>
+    <button class="btn sub" type="button" id="toShapes">形で切る（丸・ハートなど）</button>
+  </div>
+  <!-- 形で切るとき -->
+  <div id="shapeActions" hidden>
+    <div class="shape-chips" id="shapeChips"></div>
+    <div class="studio-actions">
+      <button class="btn" type="button" id="shapeOk">この形でOK！</button>
+      <button class="btn sub" type="button" id="backToCut" hidden>切り抜いたシールに戻る</button>
+    </div>
+  </div>
+</div></div>
 
 <!-- シールの詳しいところ -->
 <div class="sheet-bg" id="detailSheet"><div class="sheet" role="dialog" aria-label="シールの詳細">
@@ -412,37 +528,290 @@ function getSelected(containerId) {
 }
 
 // ==============================
-// 写真の処理
-// そのままだと重すぎて保存できないので、縮小してから保存する
+// 写真の処理 → シール工房
+// 写真を選んだら背景を消して、服の形の白フチシールにする
 // ==============================
-let currentPhoto = null; // 今選んでいる写真（縮小済み）
+let currentPhoto = null; // 保存するシール（PNG。形で切ったときもPNG）
 
-document.getElementById("photoInput").addEventListener("change", e => {
-  const file = e.target.files[0];
-  if (!file) return;
+// ---------- 撮影のコツ ----------
+function tipsHidden() { try { return localStorage.getItem("hide-photo-tips") === "yes"; } catch (e) { return false; } }
+document.getElementById("photoBox").addEventListener("click", () => {
+  if (tipsHidden()) document.getElementById("photoInput").click();
+  else document.getElementById("tipsSheet").classList.add("open");
+});
+document.querySelectorAll(".tips-tabs .chip").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tips-tabs .chip").forEach(t => t.classList.toggle("on", t === tab));
+    document.getElementById("tipsHanger").hidden = tab.dataset.tips !== "hanger";
+    document.getElementById("tipsFlat").hidden = tab.dataset.tips !== "flat";
+  });
+});
+document.getElementById("tipsGo").addEventListener("click", () => {
+  if (document.getElementById("tipsHide").checked) {
+    try { localStorage.setItem("hide-photo-tips", "yes"); } catch (e) {}
+  }
+  document.getElementById("tipsSheet").classList.remove("open");
+  document.getElementById("photoInput").click();
+});
+document.getElementById("tipsClose").addEventListener("click", () => {
+  document.getElementById("tipsSheet").classList.remove("open");
+});
 
-  const reader = new FileReader();
-  reader.onload = () => {
+// ---------- 写真を読み込む（長い辺を900pxまでに縮める） ----------
+function loadPhoto(file, maxSide) {
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      // 正方形に切り抜いて 400px に縮小
-      const size = 400;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      const side = Math.min(img.width, img.height);
-      const sx = (img.width - side) / 2;
-      const sy = (img.height - side) / 2;
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-
-      currentPhoto = canvas.toDataURL("image/jpeg", 0.7); // 画質70%のJPEGに変換
-      document.getElementById("photoBox").innerHTML = '<img src="' + currentPhoto + '" alt="選んだ服">';
+      const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c);
     };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); ng(new Error("写真を読み込めへんかった")); };
+    img.src = url;
+  });
+}
+
+// ---------- 背景を消す道具（最初に使うときだけ読み込む） ----------
+// @imgly/background-removal：ブラウザの中で背景を消す。写真はよそのサーバーに送られない
+let removerModule = null;
+async function removeBg(canvas, onProgress) {
+  if (!removerModule) {
+    removerModule = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.8/+esm");
+  }
+  const remove = removerModule.removeBackground || removerModule.default;
+  const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+  const config = { model: "isnet_quint8", output: { format: "image/png" }, progress: onProgress };
+  let out;
+  try {
+    out = await remove(blob, config);
+  } catch (err) {
+    // モデル名が合わないときは、おまかせの設定でもう一回
+    console.warn("小さいモデルで失敗、おまかせ設定で再挑戦", err);
+    out = await remove(blob, { output: { format: "image/png" }, progress: onProgress });
+  }
+  return await blobToCanvas(out);
+}
+function blobToCanvas(blob) {
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      URL.revokeObjectURL(url); ok(c);
+    };
+    img.onerror = ng; img.src = url;
+  });
+}
+
+// ---------- 透明なところを切り落とす（服のまわりの余白をなくす） ----------
+function trimTransparent(src) {
+  const ctx = src.getContext("2d");
+  const { width: w, height: h } = src;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let top = h, left = w, right = -1, bottom = -1, count = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > 24) {
+        count++;
+        if (x < left) left = x; if (x > right) right = x;
+        if (y < top) top = y;   if (y > bottom) bottom = y;
+      }
+    }
+  }
+  // 服がほとんど残ってない（＝切り抜き失敗）なら null
+  if (right < 0 || count < w * h * 0.03) return null;
+  const c = document.createElement("canvas");
+  c.width = right - left + 1; c.height = bottom - top + 1;
+  c.getContext("2d").drawImage(src, left, top, c.width, c.height, 0, 0, c.width, c.height);
+  return c;
+}
+
+// ---------- 服の形に沿った白フチを付ける ----------
+function addOutline(src, maxSide) {
+  // 大きさをそろえる
+  const k = Math.min(1, maxSide / Math.max(src.width, src.height));
+  const w = Math.round(src.width * k), h = Math.round(src.height * k);
+  const thick = Math.max(6, Math.round(Math.max(w, h) * 0.03)); // 白フチの太さ
+  const pad = thick + 2;
+
+  // 服の形を真っ白に塗ったもの（シルエット）
+  const sil = document.createElement("canvas");
+  sil.width = w; sil.height = h;
+  const sctx = sil.getContext("2d");
+  sctx.drawImage(src, 0, 0, w, h);
+  sctx.globalCompositeOperation = "source-in";
+  sctx.fillStyle = "#fff";
+  sctx.fillRect(0, 0, w, h);
+
+  // シルエットをまわりにずらして何回も描くと、太った白い形＝白フチになる
+  const out = document.createElement("canvas");
+  out.width = w + pad * 2; out.height = h + pad * 2;
+  const o = out.getContext("2d");
+  for (const r of [thick, thick * 0.66, thick * 0.33]) {
+    for (let a = 0; a < 360; a += 12) {
+      const rad = a * Math.PI / 180;
+      o.drawImage(sil, pad + Math.cos(rad) * r, pad + Math.sin(rad) * r);
+    }
+  }
+  // いちばん上に服そのもの
+  o.drawImage(src, 0, 0, src.width, src.height, pad, pad, w, h);
+  return out;
+}
+
+// ---------- 形で切る（丸・ハート・角丸・雲） ----------
+const SHAPES = {
+  "角丸": (c, x, y, w, h) => { const r = w * 0.18; c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); },
+  "丸":   (c, x, y, w, h) => { c.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); },
+  "ハート": (c, x, y, w, h) => {
+    const X = v => x + v * w, Y = v => y + v * h;
+    c.moveTo(X(.5), Y(.95));
+    c.bezierCurveTo(X(.2), Y(.72), X(0), Y(.5), X(0), Y(.3));
+    c.bezierCurveTo(X(0), Y(.12), X(.14), Y(0), X(.3), Y(0));
+    c.bezierCurveTo(X(.4), Y(0), X(.47), Y(.06), X(.5), Y(.14));
+    c.bezierCurveTo(X(.53), Y(.06), X(.6), Y(0), X(.7), Y(0));
+    c.bezierCurveTo(X(.86), Y(0), X(1), Y(.12), X(1), Y(.3));
+    c.bezierCurveTo(X(1), Y(.5), X(.8), Y(.72), X(.5), Y(.95));
+    c.closePath();
+  },
+  "雲": (c, x, y, w, h) => {
+    // 円をいくつか重ねて、もこもこの形にする
+    const circles = [[.28,.62,.24],[.5,.66,.26],[.72,.62,.24],[.34,.38,.22],[.62,.34,.26],[.18,.48,.16],[.84,.48,.16]];
+    circles.forEach(([cx, cy, r]) => { c.moveTo(x + (cx + r) * w, y + cy * h); c.arc(x + cx * w, y + cy * h, r * w, 0, Math.PI * 2); });
+  }
+};
+function cutShape(photo, shape) {
+  const S = 640, m = 10, border = 18;
+  const out = document.createElement("canvas");
+  out.width = S; out.height = S;
+  const c = out.getContext("2d");
+  // 外側：白い形（＝白フチ）
+  c.beginPath(); SHAPES[shape](c, m, m, S - m * 2, S - m * 2); c.fillStyle = "#fff"; c.fill();
+  // 内側：同じ形で写真を切り抜く（写真は形いっぱいに広げる）
+  const ix = m + border, iw = S - (m + border) * 2;
+  c.save();
+  c.beginPath(); SHAPES[shape](c, ix, ix, iw, iw); c.clip();
+  const k = Math.max(iw / photo.width, iw / photo.height);
+  const dw = photo.width * k, dh = photo.height * k;
+  c.drawImage(photo, ix + (iw - dw) / 2, ix + (iw - dh) / 2, dw, dh);
+  c.restore();
+  return out;
+}
+
+// ---------- シール工房の画面 ----------
+const studio = {
+  photo: null,   // 元の写真（縮小済み）
+  cut: null,     // 切り抜いたシール
+  shape: "角丸"
+};
+const $s = id => document.getElementById(id);
+
+function openStudio() {
+  $s("studioSheet").classList.add("open");
+  $s("cutActions").hidden = true;
+  $s("shapeActions").hidden = true;
+  $s("studioSub").textContent = "";
+}
+function closeStudio() { $s("studioSheet").classList.remove("open"); }
+$s("studioClose").addEventListener("click", closeStudio);
+
+function showOnStage(canvas, isCut) {
+  const img = $s("studioImg");
+  img.src = canvas.toDataURL("image/png");
+  img.classList.toggle("cut", !!isCut);
+}
+
+document.getElementById("photoInput").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    studio.photo = await loadPhoto(file, 900);
+  } catch (err) {
+    document.getElementById("msg").textContent = "写真を読み込めへんかった…別の写真で試してね";
+    return;
+  }
+  studio.cut = null;
+  openStudio();
+  showOnStage(studio.photo, false);
+
+  // チョキチョキ開始
+  const stage = $s("studioStage");
+  stage.classList.add("cutting");
+  $s("studioStatus").className = "studio-status hand";
+  $s("studioStatus").textContent = "チョキチョキ…";
+  $s("studioSub").textContent = "はじめての時は、ハサミの準備に少し時間がかかるよ";
+
+  try {
+    const raw = await removeBg(studio.photo, (key, current, total) => {
+      if (String(key).startsWith("fetch") && total) {
+        $s("studioSub").textContent = "ハサミを準備中… " + Math.round(current / total * 100) + "%";
+      } else if (String(key).startsWith("compute")) {
+        $s("studioSub").textContent = "服のまわりを切ってるよ";
+      }
+    });
+    const trimmed = trimTransparent(raw);
+    if (!trimmed) throw new Error("服がほとんど残らなかった");
+    studio.cut = addOutline(trimmed, 700);
+    stage.classList.remove("cutting");
+    showOnStage(studio.cut, true);
+    $s("studioStatus").textContent = "シールができたよ！";
+    $s("studioSub").textContent = "うまく切れてなかったら「形で切る」もできるよ";
+    $s("cutActions").hidden = false;
+  } catch (err) {
+    console.warn("背景を消せへんかった", err);
+    stage.classList.remove("cutting");
+    $s("studioStatus").textContent = "うまく切り抜けへんかった…";
+    $s("studioSub").textContent = "かわりに形で切って、シールにしよ！";
+    openShapes(false);
+  }
 });
+
+// 「このシールでOK」
+$s("cutOk").addEventListener("click", () => useSticker(studio.cut));
+
+// 形で切る
+function openShapes(canGoBack) {
+  $s("cutActions").hidden = true;
+  $s("shapeActions").hidden = false;
+  $s("backToCut").hidden = !canGoBack;
+  const box = $s("shapeChips");
+  box.innerHTML = "";
+  Object.keys(SHAPES).forEach(name => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (name === studio.shape ? " on" : "");
+    b.textContent = name;
+    b.addEventListener("click", () => { studio.shape = name; openShapes(canGoBack); });
+    box.appendChild(b);
+  });
+  showOnStage(cutShape(studio.photo, studio.shape), true);
+}
+$s("toShapes").addEventListener("click", () => {
+  $s("studioStatus").textContent = "好きな形を選んでね";
+  $s("studioSub").textContent = "";
+  openShapes(true);
+});
+$s("backToCut").addEventListener("click", () => {
+  $s("shapeActions").hidden = true;
+  $s("cutActions").hidden = false;
+  $s("studioStatus").textContent = "シールができたよ！";
+  showOnStage(studio.cut, true);
+});
+$s("shapeOk").addEventListener("click", () => useSticker(cutShape(studio.photo, studio.shape)));
+
+// できたシールを登録フォームにセット
+function useSticker(canvas) {
+  currentPhoto = canvas.toDataURL("image/png");
+  const box = document.getElementById("photoBox");
+  box.innerHTML = '<img src="' + currentPhoto + '" alt="作ったシール">';
+  box.classList.add("has-sticker");
+  closeStudio();
+}
 
 // ==============================
 // 服の種類：画面に出す名前 ⇔ 倉庫に保存する名前
@@ -462,9 +831,10 @@ async function uploadCloth({ photo, type, seasons, vibes, color }) {
   // 写真の置き場所は「自分のID/ランダムな名前.jpg」
   const rand = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
              : Date.now() + "-" + Math.random().toString(36).slice(2);
-  const path = currentUser.id + "/" + rand + ".jpg";
+  const isPng = photo.startsWith("data:image/png");
+  const path = currentUser.id + "/" + rand + (isPng ? ".png" : ".jpg");
 
-  const up = await db.storage.from("clothes").upload(path, blob, { contentType: "image/jpeg" });
+  const up = await db.storage.from("clothes").upload(path, blob, { contentType: isPng ? "image/png" : "image/jpeg" });
   if (up.error) throw up.error;
 
   const ins = await db.from("clothes").insert({
@@ -501,6 +871,7 @@ async function loadMyClothes() {
     id: c.id,
     path: c.image_path,
     photo: urls[c.image_path] || "",
+    isCut: c.image_path.endsWith(".png"), // 切り抜いたシールかどうか
     type: CAT_NAME[c.category] || c.category,
     seasons: c.season || [],
     vibes: c.styles || [],
@@ -547,6 +918,7 @@ function resetForm() {
   currentPhoto = null;
   document.getElementById("photoInput").value = "";
   document.getElementById("photoBox").textContent = "📷 タップして写真を撮る";
+  document.getElementById("photoBox").classList.remove("has-sticker");
   document.querySelectorAll("#addScreen .chip").forEach(c => c.classList.remove("on"));
   document.getElementById("newTagRow").hidden = true;
   document.getElementById("tagMsg").textContent = "";
@@ -598,6 +970,7 @@ function renderCloset() {
     const img = document.createElement("img");
     img.src = item.photo;
     img.alt = "";
+    if (item.isCut) img.className = "cut";
     // シール帳っぽく少し傾ける（毎回同じ傾きになるよう、IDから決める）
     img.style.setProperty("--tilt", tiltOf(item.id) + "deg");
 
@@ -637,6 +1010,7 @@ let detailItem = null;
 function openDetail(item) {
   detailItem = item;
   document.getElementById("detailImg").src = item.photo;
+  document.getElementById("detailImg").classList.toggle("cut", !!item.isCut);
   const box = document.getElementById("detailTags");
   box.innerHTML = "";
   [item.type, item.color, ...item.seasons, ...item.vibes].filter(Boolean).forEach(t => {
