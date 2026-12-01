@@ -383,6 +383,22 @@
   .strip button.used::after { content: "貼ったよ"; position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: bold; color: var(--accent); }
   #boardScreen { padding-bottom: 90px; } /* 下のメニューに保存のメッセージが隠れないように */
   .board-memo-in { width: 100%; font-family: "Yomogi", cursive; font-size: 17px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); margin-top: 6px; }
+
+  /* ===== マネキン作り画面・プロフィール ===== */
+  .board-stage canvas.doll-canvas { position: absolute; z-index: 0; pointer-events: none; }
+  .doll-editor { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .dolled-intro { margin: 0 16px 6px; font-size: 13px; color: var(--accent); text-align: center; }
+  .dolled-view { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 0 16px; }
+  .dolled-stage { height: 100%; width: auto; max-width: 100%; margin: 0; aspect-ratio: 3 / 4; }
+  .dolled-tools { max-height: 44vh; overflow-y: auto; padding: 8px 16px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+  .dolled-tools .label { margin-top: 10px; }
+  .pf-doll { display: flex; align-items: center; gap: 14px; }
+  .pf-stage { width: 110px; flex: none; margin: 0; }
+  .pf-doll .btn { flex: 1; }
+  .pf-sample { display: flex; justify-content: center; padding: 10px 0 2px; }
+  .pf-sample img { height: 110px; object-fit: contain; }
+  .user-bar .name { border: none; background: none; padding: 4px 2px; color: var(--sub); text-decoration: underline; cursor: pointer; font-size: 12px; }
 </style>
 </head>
 <body class="loading">
@@ -390,7 +406,7 @@
 <header>
   MY CLOSET
   <div class="user-bar">
-    <span class="name" id="userName"></span>
+    <button type="button" class="name" id="userName" aria-label="プロフィール設定を開く"></button>
     <button type="button" id="logoutBtn">ログアウト</button>
   </div>
 </header>
@@ -498,8 +514,7 @@
     <div class="book-head"><h2>台紙をつくる</h2></div>
     <div class="board-stage" id="board">
       <svg class="doll" id="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
-      <img class="doll-img" id="dollImg" alt="" hidden>
-      <img class="doll-img" id="dollHead" alt="" hidden>
+      <canvas class="doll-canvas" hidden></canvas>
       <div class="board-date hand" id="boardDate"></div>
       <div class="board-memo hand" id="boardMemo"></div>
       <p class="board-hint" id="boardHint">下のシールをタップして貼ってね</p>
@@ -515,23 +530,10 @@
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
-    <details class="doll-set">
-      <summary>人形の設定</summary>
-      <div class="label">絵のタイプ</div>
-      <div class="chips" id="dollStyle"></div>
-      <p class="tips-note" id="dollStyleNote"></p>
-      <div class="label">体のかたち</div>
-      <div class="chips" id="dollType"></div>
-      <div class="label">骨格</div>
-      <div class="chips" id="dollBone"></div>
-      <div id="artOnly">
-        <label class="slider-row">体型 <span style="font-size:11px">細め</span><input type="range" id="dollBody" min="85" max="120" value="100"><span style="font-size:11px">しっかり</span></label>
-      </div>
-      <div id="svgOnly">
-        <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
-        <label class="slider-row">肩幅 <input type="range" id="dollShoulder" min="85" max="120" value="100"></label>
-      </div>
-    </details>
+    <div class="sel-tools" style="margin-top:12px">
+      <button type="button" id="boardDollBtn">マネキンを変える</button>
+      <button type="button" id="boardDollReset" hidden>いつものマネキンに戻す</button>
+    </div>
 
     <div class="label" style="margin-top:16px">わたしのシール帳から選ぶ</div>
     <div class="chips" id="boardFilter" style="flex-wrap:nowrap;overflow-x:auto"></div>
@@ -628,6 +630,74 @@
     </div>
   </div>
 </div>
+
+<!-- マネキン作り画面（上でマネキンを見ながら、下で選ぶ） -->
+<div class="doll-editor" id="dollEditor" hidden role="dialog" aria-label="マネキンを作る">
+  <div class="ed-top">
+    <button type="button" id="dollEdCancel">やめる</button>
+    <b id="dollEdTitle">わたしのマネキン</b>
+    <button type="button" class="ed-done" id="dollEdOk">決定</button>
+  </div>
+  <p class="dolled-intro" id="dollEdIntro" hidden>まずは自分に近いマネキンを作ろう！あとでプロフィールから変えられるよ</p>
+  <div class="dolled-view">
+    <div class="board-stage dolled-stage" id="dollEdStage">
+      <svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
+      <canvas class="doll-canvas" hidden></canvas>
+    </div>
+  </div>
+  <div class="dolled-tools">
+    <div class="label">絵のタイプ</div>
+    <div class="chips" id="dollStyle"></div>
+    <p class="tips-note" id="dollStyleNote"></p>
+    <div class="label">体のかたち</div>
+    <div class="chips" id="dollType"></div>
+    <div class="label">骨格</div>
+    <div class="chips" id="dollBone"></div>
+    <div id="artOnly">
+      <label class="slider-row">体型 <span style="font-size:11px">細め</span><input type="range" id="dollBody" min="85" max="120" value="100"><span style="font-size:11px">しっかり</span></label>
+    </div>
+    <div id="svgOnly">
+      <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
+      <label class="slider-row">肩幅 <input type="range" id="dollShoulder" min="85" max="120" value="100"></label>
+    </div>
+    <label class="tips-hide" id="dollEdAlsoRow" hidden><input type="checkbox" id="dollEdAlso"> いつもの「わたしのマネキン」にもする</label>
+    <p class="msg" id="dollEdMsg"></p>
+  </div>
+</div>
+
+<!-- プロフィール設定 -->
+<div class="sheet-bg" id="profileSheet"><div class="sheet" role="dialog" aria-label="プロフィール設定">
+  <button class="close" type="button" id="profileClose">とじる</button>
+  <h2 style="margin-top:4px">プロフィール設定</h2>
+
+  <div class="label">わたしのマネキン</div>
+  <div class="pf-doll">
+    <div class="board-stage pf-stage" id="profileDollStage">
+      <svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
+      <canvas class="doll-canvas" hidden></canvas>
+    </div>
+    <button class="btn sub" type="button" id="profileDollBtn">マネキンを作り直す</button>
+  </div>
+
+  <div class="label" style="margin-top:16px">シールの白フチの太さ</div>
+  <div class="chips" id="fuchiChips"></div>
+  <div class="pf-sample"><img id="fuchiSample" alt="白フチの見本" hidden></div>
+  <p class="tips-note" id="fuchiNoSample">これから作るシールと、消しゴム・ペンで直したシールに使われるよ</p>
+
+  <div class="optional">
+    <p><b>統計に使う情報（入れなくてもOK）</b><br>
+    だれのものか分からない形にまとめて、統計にだけ使います。ほかの人には見えません。</p>
+    <label class="field"><span>性別</span>
+      <select id="pfGender">
+        <option value="">選ばない</option><option value="female">女性</option><option value="male">男性</option>
+        <option value="other">その他</option><option value="no_answer">答えない</option>
+      </select></label>
+    <label class="field"><span>生まれた年</span><select id="pfBirthYear"><option value="">選ばない</option></select></label>
+    <label class="field"><span>住んでいる都道府県</span><select id="pfPref"><option value="">選ばない</option></select></label>
+    <button class="btn" type="button" id="pfSave" style="margin-bottom:12px">保存する</button>
+  </div>
+  <p class="msg" id="profileMsg"></p>
+</div></div>
 
 <!-- シールの詳しいところ -->
 <div class="sheet-bg" id="detailSheet"><div class="sheet" role="dialog" aria-label="シールの詳細">
@@ -832,7 +902,17 @@ function trimTransparent(src) {
   return c;
 }
 
-// ---------- 服の形に沿った白フチを付ける ----------
+// ---------- 長い辺を max までに縮める ----------
+function scaleMax(src, max) {
+  const k = Math.min(1, max / Math.max(src.width, src.height));
+  if (k === 1) return src;
+  const c = document.createElement("canvas");
+  c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
+// ---------- 服の形に沿った白フチを付ける（前のシール用。今は画面で付ける） ----------
 function addOutline(src, maxSide) {
   // 大きさをそろえる
   const k = Math.min(1, maxSide / Math.max(src.width, src.height));
@@ -923,10 +1003,13 @@ function openStudio() {
 function closeStudio() { $s("studioSheet").classList.remove("open"); }
 $s("studioClose").addEventListener("click", closeStudio);
 
-function showOnStage(canvas, isCut) {
+function showOnStage(canvas, isCut, raw) {
   const img = $s("studioImg");
   img.src = canvas.toDataURL("image/png");
   img.classList.toggle("cut", !!isCut);
+  img.dataset.raw = raw ? "1" : "";
+  img.style.filter = "";
+  fuchiWhenReady(img);
 }
 
 document.getElementById("photoInput").addEventListener("change", async e => {
@@ -972,9 +1055,9 @@ async function startStudio(photo, target) {
     const trimmed = trimTransparent(raw);
     if (!trimmed) throw new Error("服がほとんど残らなかった");
     studio.mask = makeMask(raw, studio.photo.width, studio.photo.height); // あとで直せるように型紙を取っておく
-    studio.cut = addOutline(trimmed, 700);
+    studio.cut = scaleMax(trimmed, 700); // 白フチは画面で付けるので、ここでは付けない
     stage.classList.remove("cutting");
-    showOnStage(studio.cut, true);
+    showOnStage(studio.cut, true, true);
     $s("studioStatus").textContent = "シールができたよ！";
     $s("studioSub").textContent = "うまく切れてなかったら「形で切る」もできるよ";
     $s("cutActions").hidden = false;
@@ -1001,7 +1084,7 @@ function editInStudio() {
     $s("studioStatus").className = "studio-status hand";
     $s("studioStatus").textContent = "シールができたよ！";
     $s("studioSub").textContent = "";
-    showOnStage(sticker, true);
+    showOnStage(sticker, true, true);
   });
 }
 $s("toEdit").addEventListener("click", editInStudio);
@@ -1033,7 +1116,7 @@ $s("backToCut").addEventListener("click", () => {
   $s("shapeActions").hidden = true;
   $s("cutActions").hidden = false;
   $s("studioStatus").textContent = "シールができたよ！";
-  showOnStage(studio.cut, true);
+  showOnStage(studio.cut, true, true);
 });
 $s("shapeOk").addEventListener("click", () => finishSticker(cutShape(studio.photo, studio.shape), "shape"));
 
@@ -1056,7 +1139,7 @@ async function replaceSticker(item, canvas, mode) {
   $s("studioSub").textContent = "";
   try {
     const extras = studioExtras(mode);
-    await swapStickerFiles(item, canvas.toDataURL("image/png"), extras.original, extras.mask);
+    await swapStickerFiles(item, canvas.toDataURL("image/png"), extras.original, extras.mask, mode === "cut");
 
     closeStudio();
     await loadMyClothes();
@@ -1071,13 +1154,16 @@ async function replaceSticker(item, canvas, mode) {
 
 // できたシールを登録フォームにセット
 let currentOriginal = null, currentMask = null; // 元の写真と型紙（あとで直すため）
+let currentRaw = false; // 白フチを画面で付けるシールかどうか
 function useSticker(canvas, mode) {
   currentPhoto = canvas.toDataURL("image/png");
+  currentRaw = mode === "cut";
   const extras = studioExtras(mode);
   currentOriginal = extras.original;
   currentMask = extras.mask;
   const box = document.getElementById("photoBox");
   box.innerHTML = '<img src="' + currentPhoto + '" alt="作ったシール">';
+  if (currentRaw) { box.firstChild.dataset.raw = "1"; fuchiWhenReady(box.firstChild); }
   box.classList.add("has-sticker");
   closeStudio();
 }
@@ -1304,7 +1390,7 @@ document.getElementById("edCancel").addEventListener("click", closeEditor);
 document.getElementById("edDone").addEventListener("click", async () => {
   const trimmed = trimTransparent(applyMask(ed.orig, ed.mask));
   if (!trimmed) { document.getElementById("edMsg").textContent = "服がほとんど消えちゃってるよ。「戻す」かペンで戻してね"; return; }
-  const sticker = addOutline(trimmed, 700);
+  const sticker = scaleMax(trimmed, 700);
   const btn = document.getElementById("edDone");
   btn.disabled = true;
   try { await ed.onDone({ sticker, mask: ed.mask }); closeEditor(); }
@@ -1339,11 +1425,11 @@ function newBasePath() {
 }
 
 // シールを新しいのに貼り替える（新しいファイルを置く → 棚を書きかえる → 古いファイルを消す）
-async function swapStickerFiles(item, stickerUrl, originalUrl, maskUrl) {
+async function swapStickerFiles(item, stickerUrl, originalUrl, maskUrl, raw) {
   const base = newBasePath();
   const placed = [];
   try {
-    const update = { image_path: await putFile(base + ".png", stickerUrl) };
+    const update = { image_path: await putFile(base + (raw ? ".cut.png" : ".png"), stickerUrl) };
     placed.push(update.image_path);
     let keepOrig = false;
     if (maskUrl) {
@@ -1366,20 +1452,20 @@ async function swapStickerFiles(item, stickerUrl, originalUrl, maskUrl) {
   }
 }
 
-async function uploadCloth({ photo, original, mask, type, seasons, vibes, color }) {
+async function uploadCloth({ photo, original, mask, raw, type, seasons, vibes, color }) {
   // 写真（文字列になってる画像）をファイルの形に戻す
   const blob = await (await fetch(photo)).blob();
   // 写真の置き場所は「自分のID/ランダムな名前.jpg」
   const rand = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
              : Date.now() + "-" + Math.random().toString(36).slice(2);
   const isPng = photo.startsWith("data:image/png");
-  const path = currentUser.id + "/" + rand + (isPng ? ".png" : ".jpg");
+  const path = currentUser.id + "/" + rand + (raw ? ".cut.png" : isPng ? ".png" : ".jpg");
 
   const up = await db.storage.from("clothes").upload(path, blob, { contentType: isPng ? "image/png" : "image/jpeg" });
   if (up.error) throw up.error;
 
   // 元の写真と型紙も置いておく（あとで消しゴム・ペンで直すため）
-  const base = path.replace(/\.(png|jpg)$/, "");
+  const base = path.replace(/(\.cut)?\.(png|jpg)$/, "");
   let original_path = null, mask_path = null;
   try {
     if (original && mask) {
@@ -1428,6 +1514,7 @@ async function loadMyClothes() {
     path: c.image_path,
     photo: urls[c.image_path] || "",
     isCut: c.image_path.endsWith(".png"), // 切り抜いたシールかどうか
+    isRaw: c.image_path.endsWith(".cut.png"), // 白フチを画面で付けるシールかどうか
     origPath: c.original_path || null,    // 元の写真（本人しか見えない）
     maskPath: c.mask_path || null,        // 型紙（これがあれば消しゴム・ペンで直せる）
     type: CAT_NAME[c.category] || c.category,
@@ -1455,6 +1542,7 @@ document.getElementById("saveBtn").addEventListener("click", async e => {
       photo: currentPhoto,
       original: currentOriginal,
       mask: currentMask,
+      raw: currentRaw,
       type: type,
       seasons: getSelected("seasonChips"),
       vibes: getSelected("vibeChips"),
@@ -1478,6 +1566,7 @@ function resetForm() {
   currentPhoto = null;
   currentOriginal = null;
   currentMask = null;
+  currentRaw = false;
   document.getElementById("photoInput").value = "";
   document.getElementById("photoBox").textContent = "📷 タップして写真を撮る";
   document.getElementById("photoBox").classList.remove("has-sticker");
@@ -1534,6 +1623,7 @@ function renderCloset() {
     img.alt = "";
     if (item.isCut) {
       img.className = "cut";
+      if (item.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
       // シールの形を見て、縦長なら縦に2マス、横長なら横に2マス使う
       img.addEventListener("load", () => {
         const r = img.naturalHeight / img.naturalWidth;
@@ -1580,7 +1670,11 @@ let detailItem = null;
 function openDetail(item) {
   detailItem = item;
   document.getElementById("detailImg").src = item.photo;
-  document.getElementById("detailImg").classList.toggle("cut", !!item.isCut);
+  const big = document.getElementById("detailImg");
+  big.classList.toggle("cut", !!item.isCut);
+  big.dataset.raw = item.isRaw ? "1" : "";
+  big.style.filter = "";
+  fuchiWhenReady(big);
   const box = document.getElementById("detailTags");
   box.innerHTML = "";
   [item.type, item.color, ...item.seasons, ...item.vibes].filter(Boolean).forEach(t => {
@@ -1637,7 +1731,7 @@ document.getElementById("detailFix").addEventListener("click", async () => {
     msg.textContent = "";
     closeDetail();
     openEditor(orig, mask, async ({ sticker, mask: newMask }) => {
-      await swapStickerFiles(item, sticker.toDataURL("image/png"), null, newMask.toDataURL("image/png"));
+      await swapStickerFiles(item, sticker.toDataURL("image/png"), null, newMask.toDataURL("image/png"), true);
       await loadMyClothes();
       renderCloset();
     });
@@ -1814,61 +1908,82 @@ const board = {
 };
 
 // ---------- 人形の形 ----------
-function dollShape() {
-  const base = { straight: { sh: 52, wa: 40, hi: 44 }, wave: { sh: 44, wa: 31, hi: 50 }, natural: { sh: 58, wa: 46, hi: 47 } }[board.doll.bone];
+function dollShape(doll = board.doll) {
+  const base = { straight: { sh: 52, wa: 40, hi: 44 }, wave: { sh: 44, wa: 31, hi: 50 }, natural: { sh: 58, wa: 46, hi: 47 } }[doll.bone];
   let { sh, wa, hi } = base;
-  if (board.doll.type === "mens") { sh += 8; wa += 10; hi -= 2; } // メンズは肩が広くて、くびれが少ない
-  sh *= board.doll.shoulder / 100;
+  if (doll.type === "mens") { sh += 8; wa += 10; hi -= 2; } // メンズは肩が広くて、くびれが少ない
+  sh *= doll.shoulder / 100;
   return { sh, wa, hi };
 }
 
 // 今の設定で使える人形の絵（なければ null ＝線の人形）
-function dollArt() {
-  const art = DOLL_ART[board.doll.style];
-  const set = art && art[board.doll.type];
-  if (!set || dollImgFailed[board.doll.style]) return null;
-  return { file: set.files[board.doll.bone], m: set.meta[board.doll.bone] };
+function dollArt(doll = board.doll) {
+  const art = DOLL_ART[doll.style];
+  const set = art && art[doll.type];
+  if (!set || dollImgFailed[doll.style]) return null;
+  return { file: set.files[doll.bone], m: set.meta[doll.bone] };
 }
 // 絵の上の位置（ピクセル）→ 台紙の目盛り。頭のてっぺんを10、足の裏を390にそろえる
-function artGeom(a) {
+function artGeom(a, doll = board.doll) {
   const m = a.m;
   const k = 380 / (m.bottom - m.top);
   const y = v => 10 + (v - m.top) * k;
-  const f = (board.doll.body || 100) / 100; // 体型（横の太さ）
-  return { k, f, left: 150 - m.w * k / 2, topY: 10 - m.top * k, w: m.w * k, h: m.h * k,
-    neckPct: m.neck / m.h * 100,
+  const f = (doll.body || 100) / 100; // 体型（横の太さ）
+  return { k, f,
     neckY: y(m.neck), shoulderY: y(m.shoulderY), shoulderW: m.shoulderW * k * f,
     waistY: y(m.waistY), hipY: y(m.hipY), hipW: m.hipW * k * f, crotchY: y(m.crotchY), footY: y(m.bottom) };
 }
 
-function drawDoll() {
-  const art = dollArt();
-  const img = document.getElementById("dollImg");   // 首から下（体型で横に広げる）
-  const head = document.getElementById("dollHead"); // 首から上（そのまま）
-  const svg = document.getElementById("doll");
-  document.getElementById("svgOnly").hidden = !!art; // 絵の人形は腕の角度などを変えられない
-  document.getElementById("artOnly").hidden = !art;
+// 人形の絵は一度読み込んだら覚えておく
+const dollImgCache = {};
+function dollImage(file, onReady, onFail) {
+  let img = dollImgCache[file];
+  if (!img) {
+    img = new Image();
+    img.src = file;
+    dollImgCache[file] = img;
+  }
+  if (img.complete && img.naturalWidth) return img;
+  img.addEventListener("load", onReady, { once: true });
+  img.addEventListener("error", onFail, { once: true });
+  return null;
+}
+
+// 人形を描く（台紙・マネキン作り画面・プロフィールのどれでも使う）
+// container の中の svg.doll（線の人形）と canvas.doll-canvas（絵の人形）を使い分ける
+function drawDollInto(container, doll, onFail) {
+  const svg = container.querySelector("svg.doll");
+  const cv = container.querySelector("canvas.doll-canvas");
+  const art = dollArt(doll);
   if (art) {
-    const g = artGeom(art);
-    img.onerror = () => { dollImgFailed[board.doll.style] = true; setupDollSettings(); refitAll(); };
-    [img, head].forEach(el => {
-      if (!el.src.endsWith(art.file)) el.src = art.file;
-      el.style.left = (g.left / BOARD_W * 100) + "%";
-      el.style.top = (g.topY / BOARD_H * 100) + "%";
-      el.style.width = (g.w / BOARD_W * 100) + "%";
-      el.style.height = (g.h / BOARD_H * 100) + "%";
-      el.hidden = false;
-    });
-    img.style.clipPath = `inset(${g.neckPct}% 0 0 0)`;
-    img.style.transform = `scaleX(${g.f})`;
-    head.style.clipPath = `inset(0 0 ${100 - g.neckPct}% 0)`;
+    const img = dollImage(art.file, () => drawDollInto(container, doll, onFail),
+      () => { dollImgFailed[doll.style] = true; drawDollInto(container, doll, onFail); if (onFail) onFail(); });
     svg.innerHTML = "";
+    if (!img) { cv.hidden = true; return; } // 読み込み中
+    const m = art.m, f = (doll.body || 100) / 100;
+    // 体型：頭はそのまま、首から肩にかけて少しずつ広げて、肩から下は f 倍の幅にする
+    // （1行ずつ横に伸ばして描くので、首のところで段差ができない）
+    const cw = Math.ceil(m.w * 1.3), ch = m.h;
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cw, ch);
+    const start = m.neck, end = m.shoulderY + 20;
+    for (let y = 0; y < ch; y += 2) {
+      const s = y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
+      const dw = m.w * s;
+      ctx.drawImage(img, 0, y, m.w, 2, (cw - dw) / 2, y, dw, 2);
+    }
+    const k = 380 / (m.bottom - m.top);
+    cv.style.left = ((150 - cw * k / 2) / BOARD_W * 100) + "%";
+    cv.style.top = ((10 - m.top * k) / BOARD_H * 100) + "%";
+    cv.style.width = (cw * k / BOARD_W * 100) + "%";
+    cv.style.height = (ch * k / BOARD_H * 100) + "%";
+    cv.hidden = false;
     return;
   }
-  img.hidden = true;
-  head.hidden = true;
-  const { sh, wa, hi } = dollShape(), c = 150;
-  const a = board.doll.arm * Math.PI / 180;      // 腕の角度（真下から外へ）
+  cv.hidden = true;
+  const { sh, wa, hi } = dollShape(doll), c = 150;
+  const a = doll.arm * Math.PI / 180;      // 腕の角度（真下から外へ）
   const armLen = 122;
   const armL = `M${c - sh + 2},98 L${c - sh + 2 - Math.sin(a) * armLen},${98 + Math.cos(a) * armLen}`;
   const armR = `M${c + sh - 2},98 L${c + sh - 2 + Math.sin(a) * armLen},${98 + Math.cos(a) * armLen}`;
@@ -1882,6 +1997,9 @@ function drawDoll() {
     <rect class="body" x="${c - 8}" y="68" width="16" height="22" rx="4"/>
     <path class="body" d="${torso}"/>
     <circle class="body" cx="${c}" cy="46" r="26"/>`;
+}
+function drawDoll() {
+  drawDollInto(document.getElementById("board"), board.doll, () => refitAll());
 }
 
 // ---------- 種類ごとに、人形のどこに・どの大きさで貼るか ----------
@@ -1969,6 +2087,7 @@ function renderBoard(petaCat) {
     img.style.zIndex = it.z;
     bindPlaced(img, cat);
     stage.appendChild(img);
+    if (it.cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
   });
   if (petaCat && board.items[petaCat]) {
     const it = board.items[petaCat];
@@ -2031,6 +2150,7 @@ function bindPlaced(img, cat) {
 }
 // 描き直さずに、位置と大きさだけ変える（なめらかに動かすため）
 function moveOnly(img, it) {
+  requestAnimationFrame(() => applyFuchi(img)); // 大きさが変わったら白フチの太さも合わせる
   const h = it.w * it.ratio;
   img.style.left = ((it.x - it.w / 2) / BOARD_W * 100) + "%";
   img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
@@ -2083,6 +2203,7 @@ function renderBoardDrawer() {
     b.setAttribute("aria-label", cloth.type + "を貼る");
     b.innerHTML = '<img alt="">';
     b.firstChild.src = cloth.photo;
+    if (cloth.isRaw) { b.firstChild.dataset.raw = "1"; fuchiWhenReady(b.firstChild); }
     b.addEventListener("click", () => {
       // 貼ってあるシールをもう一回押したらはがす
       const cat = CAT_CODE[cloth.type];
@@ -2092,39 +2213,6 @@ function renderBoardDrawer() {
     strip.appendChild(b);
   });
 }
-
-// ---------- 人形の設定 ----------
-function setupDollSettings() {
-  const pick = (boxId, options, key) => {
-    const box = document.getElementById(boxId);
-    box.innerHTML = "";
-    Object.entries(options).forEach(([k, name]) => {
-      const c = document.createElement("button");
-      c.type = "button";
-      c.className = "chip" + (board.doll[key] === k ? " on" : "");
-      c.textContent = name;
-      c.addEventListener("click", () => { board.doll[key] = k; saveDollPrefs(); setupDollSettings(); refitAll(); });
-      box.appendChild(c);
-    });
-  };
-  pick("dollStyle", Object.fromEntries(Object.entries(DOLL_ART).map(([k, v]) => [k, v.name])), "style");
-  // メンズの絵がまだない絵のタイプは、線の人形で表示する
-  const art = DOLL_ART[board.doll.style];
-  document.getElementById("dollStyleNote").textContent =
-    dollImgFailed[board.doll.style] ? "この絵がまだ読み込めへんかったから、シンプルな人形で表示してるよ"
-    : (art && !art[board.doll.type] && board.doll.style !== "simple") ? "メンズの絵はまだないから、シンプルな人形で表示してるよ" : "";
-  pick("dollType", BODY_TYPES, "type");
-  pick("dollBone", BONES, "bone");
-  document.getElementById("dollArm").value = board.doll.arm;
-  document.getElementById("dollBody").value = board.doll.body || 100;
-  document.getElementById("dollShoulder").value = board.doll.shoulder;
-  drawDoll();
-}
-const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body" };
-Object.entries(SLIDER_KEYS).forEach(([id, key]) => {
-  document.getElementById(id).addEventListener("input", e => { board.doll[key] = Number(e.target.value); drawDoll(); });
-  document.getElementById(id).addEventListener("change", () => { saveDollPrefs(); refitAll(); });
-});
 
 // 人形を変えたら、貼ってあるシールも人形に合わせ直す
 async function refitAll() {
@@ -2137,19 +2225,223 @@ async function refitAll() {
   board.selected = null;
   renderBoard();
 }
-// 人形の設定はこのブラウザに覚えておく（ないときは登録したときの骨格）
-function saveDollPrefs() { try { localStorage.setItem("doll-prefs", JSON.stringify(board.doll)); } catch (e) {} }
-function loadDollPrefs(profileBone) {
-  try {
-    const saved = JSON.parse(localStorage.getItem("doll-prefs"));
-    if (saved) {
-      Object.assign(board.doll, saved);
-      if (!DOLL_ART[board.doll.style]) board.doll.style = "heisei"; // なくなった絵のタイプは平成シール帳に戻す
-      if (!board.doll.body) board.doll.body = 100;
-      return;
+// ==============================
+// わたしの設定（アカウントに保存）：わたしのマネキン・シールの白フチの太さ
+// ==============================
+const DEFAULT_DOLL = { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100 };
+let mySettings = { doll: { ...DEFAULT_DOLL }, fuchi: "normal" };
+let settingsColumnMissing = false; // SQL（settings列）がまだのとき
+
+function cleanDoll(d) {
+  const doll = { ...DEFAULT_DOLL, ...(d || {}) };
+  if (!DOLL_ART[doll.style]) doll.style = DEFAULT_DOLL.style;
+  if (!BONES[doll.bone]) doll.bone = DEFAULT_DOLL.bone;
+  if (!BODY_TYPES[doll.type]) doll.type = DEFAULT_DOLL.type;
+  return doll;
+}
+async function saveSettings() {
+  if (settingsColumnMissing) return { error: { message: "settings column missing" } };
+  return await db.from("profiles").update({ settings: mySettings }).eq("id", currentUser.id);
+}
+// 台紙を「わたしのマネキン」で始める
+function useMyDollOnBoard() {
+  board.doll = { ...mySettings.doll };
+  updateBoardDollButtons();
+  drawDoll();
+}
+function updateBoardDollButtons() {
+  const same = JSON.stringify(board.doll) === JSON.stringify(mySettings.doll);
+  document.getElementById("boardDollReset").hidden = same;
+}
+
+// ---------- シールの白フチ（画面で描く） ----------
+// 新しく作ったシール（.cut.png）は白フチなしで保存して、ここで決めた太さの白フチを画面で付ける
+const FUCHI = { none: { name: "なし", r: 0 }, thin: { name: "細め", r: 0.016 }, normal: { name: "ふつう", r: 0.03 }, thick: { name: "太め", r: 0.05 } };
+function applyFuchi(img) {
+  if (!img || img.dataset.raw !== "1") return;
+  const w = img.clientWidth || img.width || 100;
+  const r = (FUCHI[mySettings.fuchi] || FUCHI.normal).r;
+  const t = r ? Math.max(1, Math.round(w * r * 10) / 10) : 0;
+  const shadow = "drop-shadow(0 2px 3px rgba(43, 43, 43, .25))";
+  img.style.filter = t
+    ? `drop-shadow(${t}px 0 0 #fff) drop-shadow(-${t}px 0 0 #fff) drop-shadow(0 ${t}px 0 #fff) drop-shadow(0 -${t}px 0 #fff) ${shadow}`
+    : shadow;
+}
+// 画像が読み込まれて大きさが決まってから白フチを付ける
+function fuchiWhenReady(img) {
+  if (img.dataset.raw !== "1") return;
+  if (img.complete && img.naturalWidth) requestAnimationFrame(() => applyFuchi(img));
+  else img.addEventListener("load", () => requestAnimationFrame(() => applyFuchi(img)), { once: true });
+}
+
+// ==============================
+// マネキン作り画面
+// mode：setup（はじめて）／profile（プロフィールから）／board（この台紙だけ）
+// ==============================
+const dollEd = { mode: "profile", doll: { ...DEFAULT_DOLL } };
+
+function openDollEditor(mode) {
+  dollEd.mode = mode;
+  dollEd.doll = { ...(mode === "board" ? board.doll : mySettings.doll) };
+  document.getElementById("dollEdCancel").hidden = mode === "setup";
+  document.getElementById("dollEdTitle").textContent = mode === "board" ? "この台紙のマネキン" : "わたしのマネキン";
+  document.getElementById("dollEdIntro").hidden = mode !== "setup";
+  document.getElementById("dollEdAlsoRow").hidden = mode !== "board";
+  document.getElementById("dollEdAlso").checked = false;
+  document.getElementById("dollEdMsg").textContent = "";
+  document.getElementById("dollEditor").hidden = false;
+  setupDollSettings();
+}
+function closeDollEditor() { document.getElementById("dollEditor").hidden = true; }
+
+function setupDollSettings() {
+  const d = dollEd.doll;
+  const pick = (boxId, options, key) => {
+    const box = document.getElementById(boxId);
+    box.innerHTML = "";
+    Object.entries(options).forEach(([k, name]) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (d[key] === k ? " on" : "");
+      c.textContent = name;
+      c.addEventListener("click", () => { d[key] = k; setupDollSettings(); });
+      box.appendChild(c);
+    });
+  };
+  pick("dollStyle", Object.fromEntries(Object.entries(DOLL_ART).map(([k, v]) => [k, v.name])), "style");
+  const art = DOLL_ART[d.style];
+  document.getElementById("dollStyleNote").textContent =
+    dollImgFailed[d.style] ? "この絵がまだ読み込めへんかったから、シンプルな人形で表示してるよ"
+    : (art && !art[d.type] && d.style !== "simple") ? "メンズの絵はまだないから、シンプルな人形で表示してるよ" : "";
+  pick("dollType", BODY_TYPES, "type");
+  pick("dollBone", BONES, "bone");
+  const hasArt = !!dollArt(d);
+  document.getElementById("svgOnly").hidden = hasArt;  // 絵の人形は腕の角度などを変えられない
+  document.getElementById("artOnly").hidden = !hasArt;
+  document.getElementById("dollArm").value = d.arm;
+  document.getElementById("dollBody").value = d.body || 100;
+  document.getElementById("dollShoulder").value = d.shoulder;
+  drawDollInto(document.getElementById("dollEdStage"), d, setupDollSettings);
+}
+const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body" };
+Object.entries(SLIDER_KEYS).forEach(([id, key]) => {
+  // 動かしてる間ずっと、上のマネキンが変わる
+  document.getElementById(id).addEventListener("input", e => {
+    dollEd.doll[key] = Number(e.target.value);
+    drawDollInto(document.getElementById("dollEdStage"), dollEd.doll);
+  });
+});
+document.getElementById("dollEdCancel").addEventListener("click", closeDollEditor);
+document.getElementById("dollEdOk").addEventListener("click", async () => {
+  const msg = document.getElementById("dollEdMsg");
+  const d = cleanDoll(dollEd.doll);
+  const saveMine = dollEd.mode !== "board" || document.getElementById("dollEdAlso").checked;
+  if (saveMine) {
+    mySettings.doll = { ...d };
+    msg.textContent = "保存中…";
+    const { error } = await saveSettings();
+    if (error) {
+      console.warn(error);
+      msg.textContent = settingsColumnMissing
+        ? "アカウントに保存する準備（SQL）がまだみたい。この画面だけで使うね"
+        : "保存できへんかった…ネットを確認してね";
+      if (!settingsColumnMissing) return;
     }
-  } catch (e) {}
-  if (profileBone && BONES[profileBone]) board.doll.bone = profileBone;
+  }
+  board.doll = { ...d };
+  closeDollEditor();
+  updateBoardDollButtons();
+  drawDoll();
+  refitAll();
+  renderProfileDoll();
+});
+document.getElementById("boardDollBtn").addEventListener("click", () => openDollEditor("board"));
+document.getElementById("boardDollReset").addEventListener("click", () => { useMyDollOnBoard(); refitAll(); });
+
+// ==============================
+// プロフィール設定（右上の @ユーザー名 を押すと開く）
+// ==============================
+function renderProfileDoll() {
+  const stage = document.getElementById("profileDollStage");
+  if (stage) drawDollInto(stage, mySettings.doll);
+}
+function renderFuchiChips() {
+  const box = document.getElementById("fuchiChips");
+  box.innerHTML = "";
+  Object.entries(FUCHI).forEach(([k, v]) => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip" + (mySettings.fuchi === k ? " on" : "");
+    c.textContent = v.name;
+    c.addEventListener("click", async () => {
+      mySettings.fuchi = k;
+      renderFuchiChips();
+      // 見本と、シール帳・台紙のシールにすぐ反映
+      applyFuchi(document.getElementById("fuchiSample"));
+      document.querySelectorAll('img[data-raw="1"]').forEach(applyFuchi);
+      const { error } = await saveSettings();
+      document.getElementById("profileMsg").textContent = error
+        ? (settingsColumnMissing ? "アカウントに保存する準備（SQL）がまだやから、今だけ反映してるよ" : "保存できへんかった…") : "";
+    });
+    box.appendChild(c);
+  });
+}
+async function openProfile() {
+  document.getElementById("profileSheet").classList.add("open");
+  document.getElementById("profileMsg").textContent = "";
+  renderProfileDoll();
+  renderFuchiChips();
+  // 見本のシール：白フチを調整できるシールがあれば、それを見本にする
+  const sample = document.getElementById("fuchiSample");
+  const raw = myClothes.find(c => c.isRaw);
+  if (raw) { sample.src = raw.photo; sample.dataset.raw = "1"; sample.hidden = false; fuchiWhenReady(sample); }
+  else sample.hidden = true;
+  document.getElementById("fuchiNoSample").hidden = !!raw;
+  // 統計に使う情報（本人しか見えない棚）を読み込む
+  const { data } = await db.from("profile_private").select("gender, birth_year, prefecture").eq("id", currentUser.id).single();
+  document.getElementById("pfGender").value = (data && data.gender) || "";
+  document.getElementById("pfBirthYear").value = (data && data.birth_year) || "";
+  document.getElementById("pfPref").value = (data && data.prefecture) || "";
+}
+document.getElementById("userName").addEventListener("click", openProfile);
+document.getElementById("profileClose").addEventListener("click", () => document.getElementById("profileSheet").classList.remove("open"));
+document.getElementById("profileDollBtn").addEventListener("click", () => {
+  document.getElementById("profileSheet").classList.remove("open");
+  openDollEditor("profile");
+});
+document.getElementById("pfSave").addEventListener("click", async e => {
+  const btn = e.currentTarget; btn.disabled = true;
+  const msg = document.getElementById("profileMsg");
+  const { error } = await db.from("profile_private").update({
+    gender: document.getElementById("pfGender").value || null,
+    birth_year: Number(document.getElementById("pfBirthYear").value) || null,
+    prefecture: document.getElementById("pfPref").value || null
+  }).eq("id", currentUser.id);
+  msg.textContent = error ? "保存できへんかった…" : "保存したよ！";
+  btn.disabled = false;
+});
+function setupProfileOptions() {
+  const year = document.getElementById("pfBirthYear");
+  const thisYear = new Date().getFullYear();
+  for (let y = thisYear - 10; y >= 1940; y--) year.add(new Option(y + "年", y));
+  const pref = document.getElementById("pfPref");
+  PREFS.forEach(p => pref.add(new Option(p, p)));
+}
+
+// ログインしたときに設定を読み込む。マネキンがまだなければマネキン作り画面を出す
+async function loadMySettings(profile, session) {
+  let settings = profile && profile.settings;
+  if (profile && !("settings" in profile)) settingsColumnMissing = true;
+  settings = settings || {};
+  // 前にこのブラウザで決めた人形の設定があれば、それを最初の案にする
+  let localDoll = null;
+  try { localDoll = JSON.parse(localStorage.getItem("doll-prefs")); } catch (e) {}
+  mySettings = {
+    doll: cleanDoll(settings.doll || localDoll || { bone: profile && profile.silhouette }),
+    fuchi: FUCHI[settings.fuchi] ? settings.fuchi : "normal"
+  };
+  useMyDollOnBoard();
+  if (!settings.doll && !settingsColumnMissing) openDollEditor("setup");
 }
 
 // ---------- 日付・メモ・公開範囲 ----------
@@ -2378,12 +2670,15 @@ async function showUser(session) {
   loadMyClothes().then(() => { renderCloset(); renderVibeChips(); showMigrateBox(); });
 
   // ヘッダーに自分のユーザー名を出す
-  const { data } = await db.from("profiles")
-    .select("username, display_name, silhouette").eq("id", session.user.id).single();
+  let { data, error } = await db.from("profiles")
+    .select("username, display_name, silhouette, settings").eq("id", session.user.id).single();
+  if (error) {
+    // settings の列がまだない（SQLを実行する前）ときは、列なしで読み直す
+    ({ data } = await db.from("profiles").select("username, display_name, silhouette").eq("id", session.user.id).single());
+  }
   document.getElementById("userName").textContent = data ? "@" + data.username : "";
-  // 台紙の準備（人形は登録したときの骨格から始める）
-  loadDollPrefs(data && data.silhouette);
-  setupDollSettings();
+  // わたしのマネキンと白フチの設定を読み込んで、台紙の準備
+  await loadMySettings(data, session);
   setupBoardExtras();
 }
 
@@ -2396,6 +2691,7 @@ db.auth.onAuthStateChange((_event, session) => {
 // 最初の準備
 // ==============================
 setupSignupOptions();
+setupProfileOptions();
 migrateFromTempVersion();
 makeChips("typeChips", TYPES, false);
 makeChips("seasonChips", SEASONS, true);
