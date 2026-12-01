@@ -680,6 +680,7 @@
   </div>
 
   <div class="label" style="margin-top:16px">シールの白フチの太さ</div>
+  <p class="tips-note" style="margin:0 2px 8px">服のシールのまわりに付く、白いフチの太さを選べるよ</p>
   <div class="chips" id="fuchiChips"></div>
   <div class="pf-sample"><img id="fuchiSample" alt="白フチの見本" hidden></div>
   <p class="tips-note" id="fuchiNoSample">これから作るシールと、消しゴム・ペンで直したシールに使われるよ</p>
@@ -2256,7 +2257,7 @@ function updateBoardDollButtons() {
 
 // ---------- シールの白フチ（画面で描く） ----------
 // 新しく作ったシール（.cut.png）は白フチなしで保存して、ここで決めた太さの白フチを画面で付ける
-const FUCHI = { none: { name: "なし", r: 0 }, thin: { name: "細め", r: 0.016 }, normal: { name: "ふつう", r: 0.03 }, thick: { name: "太め", r: 0.05 } };
+const FUCHI = { none: { name: "フチなし", r: 0 }, thin: { name: "フチ細め", r: 0.016 }, normal: { name: "フチふつう", r: 0.03 }, thick: { name: "フチ太め", r: 0.05 } };
 function applyFuchi(img) {
   if (!img || img.dataset.raw !== "1") return;
   const w = img.clientWidth || img.width || 100;
