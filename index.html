@@ -6,6 +6,10 @@
 <title>コーデアプリ</title>
 <!-- Supabase（ネット上の倉庫）とやりとりするための道具 -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<!-- 手書き風の文字（台紙の日付・メモ） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Yomogi&display=swap" rel="stylesheet">
 <style>
   /* ===== 色や余白の基本設定 ===== */
   :root {
@@ -329,6 +333,53 @@
   .ed-row button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 4px; font-size: 14px; cursor: pointer; }
   .ed-row button:disabled { opacity: .4; }
   .ed-msg { text-align: center; color: var(--accent); font-size: 13px; min-height: 1.2em; margin: 0 0 6px; }
+
+  /* ===== 台紙（着せ替え） ===== */
+  .hand { font-family: "Yomogi", "Zen Maru Gothic", cursive; }
+  .board-stage {
+    position: relative; width: 100%; max-width: 420px; margin: 8px auto 0; aspect-ratio: 3 / 4;
+    border-radius: 18px; overflow: hidden; touch-action: none;
+    background-color: var(--card);
+    background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px); background-size: 18px 18px;
+    border: 1px solid var(--line);
+  }
+  .board-stage svg.doll { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .doll .body { fill: #f6e3d6; stroke: #d9b9a6; stroke-width: 2; stroke-dasharray: 6 5; stroke-linejoin: round; }
+  .doll .arm { stroke: #f6e3d6; fill: none; stroke-width: 16; stroke-linecap: round; }
+  .doll .arm-line { stroke: #d9b9a6; fill: none; stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
+  .placed { position: absolute; transform-origin: 50% 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none;
+    filter: drop-shadow(0 2px 3px rgba(43, 43, 43, .25)); }
+  .placed.selected { outline: 2px dashed var(--accent); outline-offset: 3px; }
+  .board-date { position: absolute; left: 14px; top: 10px; font-size: 24px; color: var(--accent); transform: rotate(-4deg); line-height: 1.1; pointer-events: none; }
+  .board-date small { display: block; font-size: 14px; color: var(--sub); }
+  .board-memo { position: absolute; right: 8px; bottom: 12px; width: 30%; font-size: 15px; transform: rotate(3deg);
+    background: var(--accent-bg); padding: 8px 10px; border-radius: 4px; line-height: 1.35; word-break: break-all;
+    box-shadow: 0 2px 4px rgba(43, 43, 43, .15); pointer-events: none; }
+  .board-memo:empty { display: none; }
+  .board-hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: var(--sub); pointer-events: none; margin: 0; }
+  .petatext { position: absolute; font-family: "Yomogi", cursive; color: var(--accent); font-size: 22px; pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .placed.peta { animation: peta .55s cubic-bezier(.3, 1.4, .5, 1); }
+    @keyframes peta { 0% { scale: 1.35; opacity: .6; } 55% { scale: .9; opacity: 1; } 80% { scale: 1.05; } 100% { scale: 1; } }
+    .petatext { animation: pop .8s ease-out forwards; }
+    @keyframes pop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 25% { opacity: 1; transform: translate(-50%, -80%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -140%); } }
+  }
+  .sel-tools { display: flex; gap: 6px; max-width: 420px; margin: 10px auto 0; }
+  .sel-tools button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 9px 2px; font-size: 14px; cursor: pointer; }
+  .sel-tools .peel { color: var(--accent); border-color: var(--accent); }
+  .doll-set { max-width: 420px; margin: 12px auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+  .doll-set summary { cursor: pointer; font-size: 14px; font-weight: bold; }
+  .doll-set .label { margin-top: 12px; }
+  .slider-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--sub); margin: 10px 0 4px; }
+  .slider-row input { flex: 1; accent-color: var(--accent); }
+  .strip { display: flex; gap: 12px; overflow-x: auto; padding: 8px 2px 10px; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  .strip button { flex: none; width: 76px; height: 86px; border: none; background: none; padding: 0; position: relative; cursor: pointer; }
+  .strip img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(43, 43, 43, .22)); }
+  .strip button.used img { opacity: .35; }
+  .strip button.used::after { content: "貼ったよ"; position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: bold; color: var(--accent); }
+  #boardScreen { padding-bottom: 90px; } /* 下のメニューに保存のメッセージが隠れないように */
+  .board-memo-in { width: 100%; font-family: "Yomogi", cursive; font-size: 17px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); margin-top: 6px; }
 </style>
 </head>
 <body class="loading">
@@ -439,6 +490,47 @@
     <button class="btn" id="saveBtn">保存する</button>
     <div class="msg" id="msg"></div>
   </section>
+  <!-- ========== 台紙（着せ替え） ========== -->
+  <section id="boardScreen" class="screen">
+    <div class="book-head"><h2>台紙をつくる</h2></div>
+    <div class="board-stage" id="board">
+      <svg class="doll" id="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
+      <div class="board-date hand" id="boardDate"></div>
+      <div class="board-memo hand" id="boardMemo"></div>
+      <p class="board-hint" id="boardHint">下のシールをタップして貼ってね</p>
+    </div>
+    <!-- 貼ったシールを選んだときの道具（PCでも調整できるように） -->
+    <div class="sel-tools" id="selTools" hidden>
+      <button type="button" data-act="smaller" aria-label="小さく">－</button>
+      <button type="button" data-act="bigger" aria-label="大きく">＋</button>
+      <button type="button" data-act="left" aria-label="左に回す">↺</button>
+      <button type="button" data-act="right" aria-label="右に回す">↻</button>
+      <button type="button" data-act="peel" class="peel">はがす</button>
+    </div>
+
+    <details class="doll-set">
+      <summary>人形の設定</summary>
+      <div class="label">体のかたち</div>
+      <div class="chips" id="dollType"></div>
+      <div class="label">骨格</div>
+      <div class="chips" id="dollBone"></div>
+      <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
+      <label class="slider-row">肩幅 <input type="range" id="dollShoulder" min="85" max="120" value="100"></label>
+    </details>
+
+    <div class="label" style="margin-top:16px">わたしのシール帳から選ぶ</div>
+    <div class="chips" id="boardFilter" style="flex-wrap:nowrap;overflow-x:auto"></div>
+    <div class="strip" id="boardDrawer"></div>
+
+    <div class="label">ひとことメモ</div>
+    <input class="board-memo-in" id="boardMemoIn" maxlength="40" placeholder="例：推しのライブの日！">
+
+    <div class="label" style="margin-top:14px">雑誌に載せる？</div>
+    <div class="chips" id="boardVis"></div>
+    <button class="btn" type="button" id="boardSave">台紙を保存</button>
+    <div class="msg" id="boardMsg"></div>
+  </section>
+
 </main>
 
 <!-- 撮影のコツ -->
@@ -541,6 +633,7 @@
 
 <nav>
   <button class="on" data-screen="closetScreen">シール帳</button>
+  <button data-screen="boardScreen">台紙</button>
   <button data-screen="addScreen">＋ 服を登録</button>
 </nav>
 
@@ -1650,6 +1743,335 @@ document.getElementById("migrateBtn").addEventListener("click", async e => {
 });
 
 // ==============================
+// 台紙（着せ替え）
+// 人形の上に、シール帳のシールを貼ってコーデを組む
+// 座標は人形の絵と同じ「横300×縦400」の目盛りで持つ（画面の大きさが変わってもズレない）
+// ==============================
+const BOARD_W = 300, BOARD_H = 400;
+const BONES = { straight: "ストレート", wave: "ウェーブ", natural: "ナチュラル" };
+const BODY_TYPES = { ladies: "レディース", mens: "メンズ" };
+const VIS_NAMES = { public: "公開", friends: "友だちだけ", private: "非公開" };
+// 重なる順番（大きいほど上）
+const Z = { shoes: 1, bottoms: 2, tops: 3, onepiece: 3, outer: 4, bag: 5, acc: 6 };
+
+const board = {
+  doll: { type: "ladies", bone: "straight", arm: 12, shoulder: 100 },
+  items: {},      // 種類 → { cloth, x, y, w, rot }（x,y＝シールの真ん中、w＝幅）
+  selected: null, // 選んでいる種類
+  filter: "すべて",
+  vis: "private"
+};
+
+// ---------- 人形の形 ----------
+function dollShape() {
+  const base = { straight: { sh: 52, wa: 40, hi: 44 }, wave: { sh: 44, wa: 31, hi: 50 }, natural: { sh: 58, wa: 46, hi: 47 } }[board.doll.bone];
+  let { sh, wa, hi } = base;
+  if (board.doll.type === "mens") { sh += 8; wa += 10; hi -= 2; } // メンズは肩が広くて、くびれが少ない
+  sh *= board.doll.shoulder / 100;
+  return { sh, wa, hi };
+}
+
+function drawDoll() {
+  const { sh, wa, hi } = dollShape(), c = 150;
+  const a = board.doll.arm * Math.PI / 180;      // 腕の角度（真下から外へ）
+  const armLen = 122;
+  const armL = `M${c - sh + 2},98 L${c - sh + 2 - Math.sin(a) * armLen},${98 + Math.cos(a) * armLen}`;
+  const armR = `M${c + sh - 2},98 L${c + sh - 2 + Math.sin(a) * armLen},${98 + Math.cos(a) * armLen}`;
+  const torso = `M${c - sh},92 Q${c},84 ${c + sh},92 L${c + wa},165 Q${c + hi + 4},190 ${c + hi},210 L${c - hi},210 Q${c - hi - 4},190 ${c - wa},165 Z`;
+  const legs = `M${c - hi + 4},206 L${c - 4},206 L${c - 12},362 L${c - 30},362 Z M${c + 4},206 L${c + hi - 4},206 L${c + 30},362 L${c + 12},362 Z`;
+  document.getElementById("doll").innerHTML = `
+    <path class="arm" d="${armL}"/><path class="arm" d="${armR}"/>
+    <path class="arm-line" d="${armL}"/><path class="arm-line" d="${armR}"/>
+    <path class="body" d="${legs}"/>
+    <ellipse class="body" cx="${c - 22}" cy="370" rx="16" ry="8"/><ellipse class="body" cx="${c + 22}" cy="370" rx="16" ry="8"/>
+    <rect class="body" x="${c - 8}" y="68" width="16" height="22" rx="4"/>
+    <path class="body" d="${torso}"/>
+    <circle class="body" cx="${c}" cy="46" r="26"/>`;
+}
+
+// ---------- 種類ごとに、人形のどこに・どの大きさで貼るか ----------
+// 箱（左右の真ん中 cx、上の端 top、幅 w、高さ h）に、シールがはみ出さないように収める
+function fitBox(cat) {
+  const { sh, hi } = dollShape();
+  const spread = 1 + board.doll.arm / 60; // 腕を広げると袖も広がる
+  switch (cat) {
+    case "tops":     return { cx: 150, top: 82,  w: sh * 2 * 1.5 * spread, h: 140 };
+    case "outer":    return { cx: 150, top: 80,  w: sh * 2 * 1.65 * spread, h: 160 };
+    case "onepiece": return { cx: 150, top: 82,  w: sh * 2 * 1.45 * spread, h: 270 };
+    case "bottoms":  return { cx: 150, top: 156, w: hi * 2 * 1.35, h: 210 };
+    case "shoes":    return { cx: 150, top: 352, w: 110, h: 40 };
+    case "bag":      return { cx: 150 + sh + 34, top: 170, w: 80, h: 80 };
+    case "acc":      return { cx: 150, top: 10, w: 72, h: 52 };
+  }
+  return { cx: 150, top: 120, w: 120, h: 120 };
+}
+
+// シールの写真の縦横比を調べる
+function stickerRatio(cloth) {
+  return new Promise(ok => {
+    const img = new Image();
+    img.onload = () => ok(img.naturalHeight / img.naturalWidth || 1);
+    img.onerror = () => ok(1);
+    img.src = cloth.photo;
+  });
+}
+
+// ---------- 貼る・はがす ----------
+async function placeCloth(cloth) {
+  const cat = CAT_CODE[cloth.type] || "tops";
+  // ワンピースはトップス・ボトムスと入れかえ
+  if (cat === "onepiece") { delete board.items.tops; delete board.items.bottoms; }
+  if (cat === "tops" || cat === "bottoms") delete board.items.onepiece;
+
+  const r = await stickerRatio(cloth);
+  const box = fitBox(cat);
+  const w = Math.min(box.w, box.h / r); // 箱に収まる幅
+  board.items[cat] = { cloth, ratio: r, x: box.cx, y: box.top + (w * r) / 2, w, rot: (Math.random() * 6 - 3) };
+  board.selected = cat;
+  renderBoard(cat);
+  try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+}
+function peel(cat) {
+  delete board.items[cat];
+  if (board.selected === cat) board.selected = null;
+  renderBoard();
+}
+
+// ---------- 台紙を描く ----------
+function renderBoard(petaCat) {
+  const stage = document.getElementById("board");
+  stage.querySelectorAll(".placed").forEach(e => e.remove());
+  Object.entries(board.items).forEach(([cat, it]) => {
+    const img = new Image();
+    img.src = it.cloth.photo;
+    img.alt = it.cloth.type;
+    img.className = "placed" + (cat === board.selected ? " selected" : "") + (cat === petaCat ? " peta" : "");
+    img.dataset.cat = cat;
+    const h = it.w * it.ratio;
+    img.style.left = ((it.x - it.w / 2) / BOARD_W * 100) + "%";
+    img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
+    img.style.width = (it.w / BOARD_W * 100) + "%";
+    img.style.height = (h / BOARD_H * 100) + "%";
+    img.style.transform = `rotate(${it.rot}deg)`;
+    img.style.zIndex = Z[cat] || 3;
+    bindPlaced(img, cat);
+    stage.appendChild(img);
+  });
+  if (petaCat && board.items[petaCat]) {
+    const it = board.items[petaCat];
+    const t = document.createElement("span");
+    t.className = "petatext"; t.textContent = "ペタッ";
+    t.style.left = (it.x / BOARD_W * 100) + "%";
+    t.style.top = ((it.y - it.w * it.ratio / 2) / BOARD_H * 100) + "%";
+    t.style.zIndex = 10;
+    stage.appendChild(t);
+    setTimeout(() => t.remove(), 800);
+  }
+  document.getElementById("boardHint").hidden = Object.keys(board.items).length > 0;
+  document.getElementById("selTools").hidden = !board.selected;
+  renderBoardDrawer();
+}
+
+// ---------- 貼ったシールを指で動かす・2本指で拡大と回転 ----------
+function bindPlaced(img, cat) {
+  const pts = new Map();
+  let start = null;
+  const stage = document.getElementById("board");
+  const unit = () => BOARD_W / stage.clientWidth; // 画面の1px → 台紙の目盛り
+  img.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch (err) {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (board.selected !== cat) { board.selected = cat; renderBoard(); return; }
+    const it = board.items[cat];
+    start = { it: { ...it }, pts: new Map([...pts].map(([k, v]) => [k, { ...v }])) };
+  });
+  img.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const it = board.items[cat]; if (!it) return;
+    const u = unit();
+    const now = [...pts.values()], before = [...start.pts.values()];
+    if (now.length >= 2 && before.length >= 2) {
+      // 2本指：指の間の長さで大きさ、指の向きで回転
+      const d0 = Math.hypot(before[0].x - before[1].x, before[0].y - before[1].y);
+      const d1 = Math.hypot(now[0].x - now[1].x, now[0].y - now[1].y);
+      const a0 = Math.atan2(before[1].y - before[0].y, before[1].x - before[0].x);
+      const a1 = Math.atan2(now[1].y - now[0].y, now[1].x - now[0].x);
+      it.w = Math.min(320, Math.max(20, start.it.w * d1 / d0));
+      it.rot = start.it.rot + (a1 - a0) * 180 / Math.PI;
+    } else {
+      // 1本指：動かす
+      const p0 = before[0], p1 = now[0];
+      it.x = start.it.x + (p1.x - p0.x) * u;
+      it.y = start.it.y + (p1.y - p0.y) * u;
+    }
+    moveOnly(img, it);
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    // 指が1本残ったら、そこから続けて動かせるように基準を取り直す
+    start = pts.size ? { it: { ...board.items[cat] }, pts: new Map([...pts].map(([k, v]) => [k, { ...v }])) } : null;
+  };
+  img.addEventListener("pointerup", end);
+  img.addEventListener("pointercancel", end);
+}
+// 描き直さずに、位置と大きさだけ変える（なめらかに動かすため）
+function moveOnly(img, it) {
+  const h = it.w * it.ratio;
+  img.style.left = ((it.x - it.w / 2) / BOARD_W * 100) + "%";
+  img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
+  img.style.width = (it.w / BOARD_W * 100) + "%";
+  img.style.height = (h / BOARD_H * 100) + "%";
+  img.style.transform = `rotate(${it.rot}deg)`;
+}
+// シール以外を押したら選ぶのをやめる
+document.getElementById("board").addEventListener("pointerdown", e => {
+  if (!e.target.classList.contains("placed") && board.selected) { board.selected = null; renderBoard(); }
+});
+// ボタンで調整（PC用）
+document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("click", () => {
+  const cat = board.selected, it = board.items[cat]; if (!it) return;
+  const act = b.dataset.act;
+  if (act === "peel") return peel(cat);
+  if (act === "bigger")  it.w = Math.min(320, it.w * 1.08);
+  if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
+  if (act === "left")  it.rot -= 5;
+  if (act === "right") it.rot += 5;
+  renderBoard();
+}));
+
+// ---------- 下のシール帳（選ぶところ） ----------
+function renderBoardDrawer() {
+  const f = document.getElementById("boardFilter");
+  f.innerHTML = "";
+  ["すべて", ...TYPES].forEach(name => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip" + (name === board.filter ? " on" : "");
+    chip.style.flex = "none";
+    chip.textContent = name;
+    chip.addEventListener("click", () => { board.filter = name; renderBoardDrawer(); });
+    f.appendChild(chip);
+  });
+  const strip = document.getElementById("boardDrawer");
+  strip.innerHTML = "";
+  const used = new Set(Object.values(board.items).map(it => it.cloth.id));
+  const list = myClothes.filter(c => board.filter === "すべて" || c.type === board.filter);
+  if (!list.length) { strip.innerHTML = '<p class="empty" style="margin:8px 0">この種類のシールはまだないよ</p>'; return; }
+  list.forEach(cloth => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = used.has(cloth.id) ? "used" : "";
+    b.setAttribute("aria-label", cloth.type + "を貼る");
+    b.innerHTML = '<img alt="">';
+    b.firstChild.src = cloth.photo;
+    b.addEventListener("click", () => {
+      // 貼ってあるシールをもう一回押したらはがす
+      const cat = CAT_CODE[cloth.type];
+      if (board.items[cat] && board.items[cat].cloth.id === cloth.id) peel(cat);
+      else placeCloth(cloth);
+    });
+    strip.appendChild(b);
+  });
+}
+
+// ---------- 人形の設定 ----------
+function setupDollSettings() {
+  const pick = (boxId, options, key) => {
+    const box = document.getElementById(boxId);
+    box.innerHTML = "";
+    Object.entries(options).forEach(([k, name]) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (board.doll[key] === k ? " on" : "");
+      c.textContent = name;
+      c.addEventListener("click", () => { board.doll[key] = k; saveDollPrefs(); setupDollSettings(); refitAll(); });
+      box.appendChild(c);
+    });
+  };
+  pick("dollType", BODY_TYPES, "type");
+  pick("dollBone", BONES, "bone");
+  document.getElementById("dollArm").value = board.doll.arm;
+  document.getElementById("dollShoulder").value = board.doll.shoulder;
+  drawDoll();
+}
+["dollArm", "dollShoulder"].forEach(id => document.getElementById(id).addEventListener("input", e => {
+  board.doll[id === "dollArm" ? "arm" : "shoulder"] = Number(e.target.value);
+  drawDoll();
+}));
+["dollArm", "dollShoulder"].forEach(id => document.getElementById(id).addEventListener("change", () => { saveDollPrefs(); refitAll(); }));
+
+// 人形を変えたら、貼ってあるシールも人形に合わせ直す
+async function refitAll() {
+  const cloths = Object.values(board.items).map(it => it.cloth);
+  board.items = {};
+  for (const c of cloths) await placeCloth(c);
+  board.selected = null;
+  renderBoard();
+}
+// 人形の設定はこのブラウザに覚えておく（ないときは登録したときの骨格）
+function saveDollPrefs() { try { localStorage.setItem("doll-prefs", JSON.stringify(board.doll)); } catch (e) {} }
+function loadDollPrefs(profileBone) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("doll-prefs"));
+    if (saved) { Object.assign(board.doll, saved); return; }
+  } catch (e) {}
+  if (profileBone && BONES[profileBone]) board.doll.bone = profileBone;
+}
+
+// ---------- 日付・メモ・公開範囲 ----------
+function setupBoardExtras() {
+  const now = new Date(), W = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  document.getElementById("boardDate").innerHTML = (now.getMonth() + 1) + "." + now.getDate() + "<small>" + W[now.getDay()] + "</small>";
+  const vis = document.getElementById("boardVis");
+  vis.innerHTML = "";
+  Object.entries(VIS_NAMES).forEach(([k, name]) => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip" + (board.vis === k ? " on" : "");
+    c.textContent = name;
+    c.addEventListener("click", () => { board.vis = k; setupBoardExtras(); });
+    vis.appendChild(c);
+  });
+}
+document.getElementById("boardMemoIn").addEventListener("input", e => {
+  document.getElementById("boardMemo").textContent = e.target.value;
+});
+
+// ---------- 保存する ----------
+// 見た目（貼った位置・大きさ・傾き・人形の設定）は layout に、
+// 統計に使う「どの服を組み合わせたか」は coorde_items に分けて保存する
+document.getElementById("boardSave").addEventListener("click", async e => {
+  const msg = document.getElementById("boardMsg");
+  const entries = Object.entries(board.items);
+  if (!entries.length) { msg.textContent = "まだシールが貼られてへんよ。1枚以上貼ってね"; return; }
+  const btn = e.currentTarget; btn.disabled = true; msg.textContent = "保存中…";
+  try {
+    const layout = {
+      doll: { ...board.doll },
+      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10 }))
+    };
+    const { data: c, error } = await db.from("coordes").insert({
+      visibility: board.vis,
+      memo: document.getElementById("boardMemoIn").value.trim() || null,
+      silhouette: board.doll.bone,
+      layout
+    }).select().single();
+    if (error) throw error;
+    const { error: e2 } = await db.from("coorde_items").insert(
+      entries.map(([cat, it]) => ({ coorde_id: c.id, cloth_id: it.cloth.id, category: cat }))
+    );
+    if (e2) { await db.from("coordes").delete().eq("id", c.id); throw e2; } // 半分だけ保存されないように片付ける
+    msg.textContent = "「" + VIS_NAMES[board.vis] + "」で保存したよ！";
+  } catch (err) {
+    console.warn(err);
+    msg.textContent = "保存できへんかった…ネットにつながってるか確認してね";
+  }
+  btn.disabled = false;
+});
+
+// ==============================
 // 画面の切り替え（下のナビ）
 // ==============================
 document.querySelectorAll("nav button").forEach(btn => {
@@ -1659,6 +2081,7 @@ document.querySelectorAll("nav button").forEach(btn => {
     btn.classList.add("on");
     document.getElementById(btn.dataset.screen).classList.add("on");
     document.getElementById("msg").textContent = "";
+    if (btn.dataset.screen === "boardScreen") { document.getElementById("boardMsg").textContent = ""; renderBoard(); }
   });
 });
 
@@ -1824,8 +2247,12 @@ async function showUser(session) {
 
   // ヘッダーに自分のユーザー名を出す
   const { data } = await db.from("profiles")
-    .select("username, display_name").eq("id", session.user.id).single();
+    .select("username, display_name, silhouette").eq("id", session.user.id).single();
   document.getElementById("userName").textContent = data ? "@" + data.username : "";
+  // 台紙の準備（人形は登録したときの骨格から始める）
+  loadDollPrefs(data && data.silhouette);
+  setupDollSettings();
+  setupBoardExtras();
 }
 
 db.auth.onAuthStateChange((_event, session) => {
