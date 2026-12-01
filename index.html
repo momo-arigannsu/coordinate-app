@@ -344,6 +344,9 @@
     border: 1px solid var(--line);
   }
   .board-stage svg.doll { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .board-stage .doll-img { position: absolute; z-index: 0; pointer-events: none; user-select: none; }
+  .tips-note { font-size: 12px; color: var(--sub); margin: 6px 2px 0; min-height: 0; }
+  .tips-note:empty { display: none; }
   .doll .body { fill: #f6e3d6; stroke: #d9b9a6; stroke-width: 2; stroke-dasharray: 6 5; stroke-linejoin: round; }
   .doll .arm { stroke: #f6e3d6; fill: none; stroke-width: 16; stroke-linecap: round; }
   .doll .arm-line { stroke: #d9b9a6; fill: none; stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
@@ -495,6 +498,8 @@
     <div class="book-head"><h2>台紙をつくる</h2></div>
     <div class="board-stage" id="board">
       <svg class="doll" id="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
+      <img class="doll-img" id="dollImg" alt="" hidden>
+      <img class="doll-img" id="dollHead" alt="" hidden>
       <div class="board-date hand" id="boardDate"></div>
       <div class="board-memo hand" id="boardMemo"></div>
       <p class="board-hint" id="boardHint">下のシールをタップして貼ってね</p>
@@ -512,12 +517,20 @@
 
     <details class="doll-set">
       <summary>人形の設定</summary>
+      <div class="label">絵のタイプ</div>
+      <div class="chips" id="dollStyle"></div>
+      <p class="tips-note" id="dollStyleNote"></p>
       <div class="label">体のかたち</div>
       <div class="chips" id="dollType"></div>
       <div class="label">骨格</div>
       <div class="chips" id="dollBone"></div>
-      <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
-      <label class="slider-row">肩幅 <input type="range" id="dollShoulder" min="85" max="120" value="100"></label>
+      <div id="artOnly">
+        <label class="slider-row">体型 <span style="font-size:11px">細め</span><input type="range" id="dollBody" min="85" max="120" value="100"><span style="font-size:11px">しっかり</span></label>
+      </div>
+      <div id="svgOnly">
+        <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
+        <label class="slider-row">肩幅 <input type="range" id="dollShoulder" min="85" max="120" value="100"></label>
+      </div>
     </details>
 
     <div class="label" style="margin-top:16px">わたしのシール帳から選ぶ</div>
@@ -1772,8 +1785,28 @@ const VIS_NAMES = { public: "公開", friends: "友だちだけ", private: "非�
 // 重なる順番（大きいほど上）
 const Z = { shoes: 1, bottoms: 2, tops: 3, onepiece: 3, outer: 4, bag: 5, acc: 6 };
 
+// 人形の絵（イラスト）。骨格ごとに1枚ずつ。数字は絵の上での位置（ピクセル）
+// top/bottom＝頭のてっぺん/足の裏、neck＝首、shoulderY/W＝肩の高さ/腕を含めた肩まわりの幅、
+// waistY＝ウエスト、hipY/W＝腰の高さ/幅、crotchY＝股。服のシールはこの位置に合わせて貼る
+const DOLL_ART = {
+  heisei:  { name: "平成シール帳", ladies: {
+    files: { straight: "doll_heisei_straight.png", wave: "doll_heisei_wave.png", natural: "doll_heisei_natural.png" },
+    meta: {"straight":{"w":367,"h":1362,"top":17,"bottom":1352,"neck":238,"shoulderY":301,"shoulderW":260,"waistY":495,"hipY":666,"hipW":248,"crotchY":677},"wave":{"w":367,"h":1362,"top":16,"bottom":1352,"neck":238,"shoulderY":306,"shoulderW":233,"waistY":494,"hipY":670,"hipW":226,"crotchY":679},"natural":{"w":367,"h":1362,"top":8,"bottom":1353,"neck":232,"shoulderY":295,"shoulderW":263,"waistY":495,"hipY":675,"hipW":235,"crotchY":704}}
+  } },
+  korean:  { name: "韓国っぽ", ladies: {
+    files: { straight: "doll_korean_straight.png", wave: "doll_korean_wave.png", natural: "doll_korean_natural.png" },
+    meta: {"straight":{"w":358,"h":1247,"top":10,"bottom":1238,"neck":166,"shoulderY":237,"shoulderW":231,"waistY":407,"hipY":559,"hipW":216,"crotchY":572},"wave":{"w":358,"h":1247,"top":11,"bottom":1238,"neck":165,"shoulderY":238,"shoulderW":210,"waistY":406,"hipY":563,"hipW":195,"crotchY":574},"natural":{"w":358,"h":1247,"top":8,"bottom":1238,"neck":164,"shoulderY":234,"shoulderW":232,"waistY":407,"hipY":566,"hipW":207,"crotchY":574}}
+  } },
+  fashion: { name: "大人っぽ", ladies: {
+    files: { straight: "doll_fashion_straight.png", wave: "doll_fashion_wave.png", natural: "doll_fashion_natural.png" },
+    meta: {"straight":{"w":358,"h":1189,"top":8,"bottom":1179,"neck":159,"shoulderY":223,"shoulderW":234,"waistY":393,"hipY":547,"hipW":220,"crotchY":574},"wave":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":159,"shoulderY":225,"shoulderW":208,"waistY":391,"hipY":556,"hipW":201,"crotchY":561},"natural":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":160,"shoulderY":224,"shoulderW":231,"waistY":393,"hipY":554,"hipW":204,"crotchY":561}}
+  } },
+  simple:  { name: "シンプル" }
+};
+let dollImgFailed = {}; // 絵のファイルが見つからなかったタイプ
+
 const board = {
-  doll: { type: "ladies", bone: "straight", arm: 12, shoulder: 100 },
+  doll: { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100 },
   items: {},      // 種類 → { cloth, x, y, w, rot }（x,y＝シールの真ん中、w＝幅）
   selected: null, // 選んでいる種類
   filter: "すべて",
@@ -1789,7 +1822,51 @@ function dollShape() {
   return { sh, wa, hi };
 }
 
+// 今の設定で使える人形の絵（なければ null ＝線の人形）
+function dollArt() {
+  const art = DOLL_ART[board.doll.style];
+  const set = art && art[board.doll.type];
+  if (!set || dollImgFailed[board.doll.style]) return null;
+  return { file: set.files[board.doll.bone], m: set.meta[board.doll.bone] };
+}
+// 絵の上の位置（ピクセル）→ 台紙の目盛り。頭のてっぺんを10、足の裏を390にそろえる
+function artGeom(a) {
+  const m = a.m;
+  const k = 380 / (m.bottom - m.top);
+  const y = v => 10 + (v - m.top) * k;
+  const f = (board.doll.body || 100) / 100; // 体型（横の太さ）
+  return { k, f, left: 150 - m.w * k / 2, topY: 10 - m.top * k, w: m.w * k, h: m.h * k,
+    neckPct: m.neck / m.h * 100,
+    neckY: y(m.neck), shoulderY: y(m.shoulderY), shoulderW: m.shoulderW * k * f,
+    waistY: y(m.waistY), hipY: y(m.hipY), hipW: m.hipW * k * f, crotchY: y(m.crotchY), footY: y(m.bottom) };
+}
+
 function drawDoll() {
+  const art = dollArt();
+  const img = document.getElementById("dollImg");   // 首から下（体型で横に広げる）
+  const head = document.getElementById("dollHead"); // 首から上（そのまま）
+  const svg = document.getElementById("doll");
+  document.getElementById("svgOnly").hidden = !!art; // 絵の人形は腕の角度などを変えられない
+  document.getElementById("artOnly").hidden = !art;
+  if (art) {
+    const g = artGeom(art);
+    img.onerror = () => { dollImgFailed[board.doll.style] = true; setupDollSettings(); refitAll(); };
+    [img, head].forEach(el => {
+      if (!el.src.endsWith(art.file)) el.src = art.file;
+      el.style.left = (g.left / BOARD_W * 100) + "%";
+      el.style.top = (g.topY / BOARD_H * 100) + "%";
+      el.style.width = (g.w / BOARD_W * 100) + "%";
+      el.style.height = (g.h / BOARD_H * 100) + "%";
+      el.hidden = false;
+    });
+    img.style.clipPath = `inset(${g.neckPct}% 0 0 0)`;
+    img.style.transform = `scaleX(${g.f})`;
+    head.style.clipPath = `inset(0 0 ${100 - g.neckPct}% 0)`;
+    svg.innerHTML = "";
+    return;
+  }
+  img.hidden = true;
+  head.hidden = true;
   const { sh, wa, hi } = dollShape(), c = 150;
   const a = board.doll.arm * Math.PI / 180;      // 腕の角度（真下から外へ）
   const armLen = 122;
@@ -1797,7 +1874,7 @@ function drawDoll() {
   const armR = `M${c + sh - 2},98 L${c + sh - 2 + Math.sin(a) * armLen},${98 + Math.cos(a) * armLen}`;
   const torso = `M${c - sh},92 Q${c},84 ${c + sh},92 L${c + wa},165 Q${c + hi + 4},190 ${c + hi},210 L${c - hi},210 Q${c - hi - 4},190 ${c - wa},165 Z`;
   const legs = `M${c - hi + 4},206 L${c - 4},206 L${c - 12},362 L${c - 30},362 Z M${c + 4},206 L${c + hi - 4},206 L${c + 30},362 L${c + 12},362 Z`;
-  document.getElementById("doll").innerHTML = `
+  svg.innerHTML = `
     <path class="arm" d="${armL}"/><path class="arm" d="${armR}"/>
     <path class="arm-line" d="${armL}"/><path class="arm-line" d="${armR}"/>
     <path class="body" d="${legs}"/>
@@ -1810,6 +1887,21 @@ function drawDoll() {
 // ---------- 種類ごとに、人形のどこに・どの大きさで貼るか ----------
 // 箱（左右の真ん中 cx、上の端 top、幅 w、高さ h）に、シールがはみ出さないように収める
 function fitBox(cat) {
+  const art = dollArt();
+  if (art) {
+    const g = artGeom(art);
+    const body = g.crotchY - g.shoulderY; // 肩から股までの長さ
+    switch (cat) {
+      case "tops":     return { cx: 150, top: g.shoulderY - 6, w: g.shoulderW * 1.3, h: body * 1.25 };
+      case "outer":    return { cx: 150, top: g.shoulderY - 8, w: g.shoulderW * 1.45, h: body * 1.55 };
+      case "onepiece": return { cx: 150, top: g.shoulderY - 6, w: g.shoulderW * 1.35, h: (g.footY - g.shoulderY) * 0.62 };
+      // 長いパンツ・スカートは「ウエストから足首まで」の長さに合わせる（幅に合わせると短くなるので）
+      case "bottoms":  return { cx: 150, top: g.waistY + (g.hipY - g.waistY) * 0.25, w: g.hipW * 1.3, h: (g.footY - g.waistY) * 0.9, byLength: 1.5, maxW: g.hipW * 2 };
+      case "shoes":    return { cx: 150, top: g.footY - 22, w: g.hipW * 1.0, h: 26 };
+      case "bag":      return { cx: 150 + g.shoulderW * 0.8, top: g.waistY, w: 48, h: 52 };
+      case "acc":      return { cx: 150, top: 6, w: 44, h: 34 };
+    }
+  }
   const { sh, hi } = dollShape();
   const spread = 1 + board.doll.arm / 60; // 腕を広げると袖も広がる
   switch (cat) {
@@ -1843,7 +1935,9 @@ async function placeCloth(cloth) {
 
   const r = await stickerRatio(cloth);
   const box = fitBox(cat);
-  const w = Math.min(box.w, box.h / r); // 箱に収まる幅
+  let w = Math.min(box.w, box.h / r); // 箱に収まる幅
+  // 縦長のシール（長いパンツなど）は、幅ではなく長さに合わせる
+  if (box.byLength && r > box.byLength) w = Math.min(box.h / r, box.maxW);
   const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
   board.items[cat] = { cloth, ratio: r, x: box.cx, y: box.top + (w * r) / 2, w, rot: (Math.random() * 6 - 3), z: keepZ ?? (Z[cat] || 3) * 10 };
   board.selected = cat;
@@ -2013,17 +2107,24 @@ function setupDollSettings() {
       box.appendChild(c);
     });
   };
+  pick("dollStyle", Object.fromEntries(Object.entries(DOLL_ART).map(([k, v]) => [k, v.name])), "style");
+  // メンズの絵がまだない絵のタイプは、線の人形で表示する
+  const art = DOLL_ART[board.doll.style];
+  document.getElementById("dollStyleNote").textContent =
+    dollImgFailed[board.doll.style] ? "この絵がまだ読み込めへんかったから、シンプルな人形で表示してるよ"
+    : (art && !art[board.doll.type] && board.doll.style !== "simple") ? "メンズの絵はまだないから、シンプルな人形で表示してるよ" : "";
   pick("dollType", BODY_TYPES, "type");
   pick("dollBone", BONES, "bone");
   document.getElementById("dollArm").value = board.doll.arm;
+  document.getElementById("dollBody").value = board.doll.body || 100;
   document.getElementById("dollShoulder").value = board.doll.shoulder;
   drawDoll();
 }
-["dollArm", "dollShoulder"].forEach(id => document.getElementById(id).addEventListener("input", e => {
-  board.doll[id === "dollArm" ? "arm" : "shoulder"] = Number(e.target.value);
-  drawDoll();
-}));
-["dollArm", "dollShoulder"].forEach(id => document.getElementById(id).addEventListener("change", () => { saveDollPrefs(); refitAll(); }));
+const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body" };
+Object.entries(SLIDER_KEYS).forEach(([id, key]) => {
+  document.getElementById(id).addEventListener("input", e => { board.doll[key] = Number(e.target.value); drawDoll(); });
+  document.getElementById(id).addEventListener("change", () => { saveDollPrefs(); refitAll(); });
+});
 
 // 人形を変えたら、貼ってあるシールも人形に合わせ直す
 async function refitAll() {
@@ -2041,7 +2142,12 @@ function saveDollPrefs() { try { localStorage.setItem("doll-prefs", JSON.stringi
 function loadDollPrefs(profileBone) {
   try {
     const saved = JSON.parse(localStorage.getItem("doll-prefs"));
-    if (saved) { Object.assign(board.doll, saved); return; }
+    if (saved) {
+      Object.assign(board.doll, saved);
+      if (!DOLL_ART[board.doll.style]) board.doll.style = "heisei"; // なくなった絵のタイプは平成シール帳に戻す
+      if (!board.doll.body) board.doll.body = 100;
+      return;
+    }
   } catch (e) {}
   if (profileBone && BONES[profileBone]) board.doll.bone = profileBone;
 }
