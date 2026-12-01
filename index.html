@@ -126,6 +126,10 @@
   }
   .item.tall { grid-row: span 2; }    /* 縦長のシール（パンツ・ワンピースなど） */
   .item.wide { grid-column: span 2; } /* 横長のシール（靴・バッグなど） */
+  /* 2マス使うシールは、まわりに余白を取って小さめに貼る
+     （そのままだとマスいっぱいに広がって、トップスより大きく見えてしまう） */
+  .item.tall img { padding: 14% 16% 4%; box-sizing: border-box; object-position: 50% 100%; } /* 下の文字のすぐ上に貼る */
+  .item.wide img { padding: 6% 20%; box-sizing: border-box; }
   .item img {
     width: 100%; flex: 1; min-height: 0; object-fit: cover; display: block;
     background: #fff; border: 5px solid #fff; border-radius: 12px;
