@@ -41,6 +41,7 @@
   /* ===== タグボタン（選ぶと色が付く） ===== */
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip {
+    color: var(--text); /* iPhoneはボタンの文字を青くするので、色をはっきり決めておく */
     border: 1px solid var(--line);
     background: var(--card);
     border-radius: 999px;
@@ -453,6 +454,9 @@
   <button class="close" type="button" id="detailClose">とじる</button>
   <img class="big" id="detailImg" alt="">
   <div class="chips" id="detailTags"></div>
+  <!-- 前に登録した四角い写真を、あとから切り抜く -->
+  <button class="btn sub" type="button" id="detailRecut" style="margin-top:16px">✂ シールに切り抜く</button>
+  <div class="msg" id="detailMsg"></div>
   <button class="del-link" type="button" id="detailDel">このシールを削除する</button>
   <div class="confirm" id="detailConfirm" hidden>
     本当に削除する？（元に戻せへんよ）<br>
@@ -706,7 +710,8 @@ function cutShape(photo, shape) {
 const studio = {
   photo: null,   // 元の写真（縮小済み）
   cut: null,     // 切り抜いたシール
-  shape: "角丸"
+  shape: "角丸",
+  target: null   // 切り抜き直す服（新しく登録するときは null）
 };
 const $s = id => document.getElementById(id);
 
@@ -729,12 +734,20 @@ document.getElementById("photoInput").addEventListener("change", async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
+  let photo;
   try {
-    studio.photo = await loadPhoto(file, 900);
+    photo = await loadPhoto(file, 900);
   } catch (err) {
     document.getElementById("msg").textContent = "写真を読み込めへんかった…別の写真で試してね";
     return;
   }
+  startStudio(photo, null); // null＝新しく登録する服
+});
+
+// シール工房を始める（target：切り抜き直す服。新しく登録するときは null）
+async function startStudio(photo, target) {
+  studio.photo = photo;
+  studio.target = target;
   studio.cut = null;
   openStudio();
   showOnStage(studio.photo, false);
@@ -769,10 +782,10 @@ document.getElementById("photoInput").addEventListener("change", async e => {
     $s("studioSub").textContent = "かわりに形で切って、シールにしよ！";
     openShapes(false);
   }
-});
+}
 
 // 「このシールでOK」
-$s("cutOk").addEventListener("click", () => useSticker(studio.cut));
+$s("cutOk").addEventListener("click", () => finishSticker(studio.cut));
 
 // 形で切る
 function openShapes(canGoBack) {
@@ -802,7 +815,44 @@ $s("backToCut").addEventListener("click", () => {
   $s("studioStatus").textContent = "シールができたよ！";
   showOnStage(studio.cut, true);
 });
-$s("shapeOk").addEventListener("click", () => useSticker(cutShape(studio.photo, studio.shape)));
+$s("shapeOk").addEventListener("click", () => finishSticker(cutShape(studio.photo, studio.shape)));
+
+function finishSticker(canvas) {
+  if (studio.target) replaceSticker(studio.target, canvas);
+  else useSticker(canvas);
+}
+
+// 切り抜き直したシールに貼り替える（新しい写真を置く → 棚の写真の場所を書きかえる → 古い写真を消す）
+async function replaceSticker(item, canvas) {
+  const buttons = document.querySelectorAll("#studioSheet .btn");
+  buttons.forEach(b => b.disabled = true);
+  $s("studioStatus").textContent = "シールを貼り替え中…";
+  $s("studioSub").textContent = "";
+  try {
+    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    const rand = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+               : Date.now() + "-" + Math.random().toString(36).slice(2);
+    const newPath = currentUser.id + "/" + rand + ".png";
+
+    const up = await db.storage.from("clothes").upload(newPath, blob, { contentType: "image/png" });
+    if (up.error) throw up.error;
+    const { error } = await db.from("clothes").update({ image_path: newPath }).eq("id", item.id);
+    if (error) {
+      await db.storage.from("clothes").remove([newPath]); // 書きかえ失敗なら新しい写真を片付ける
+      throw error;
+    }
+    await db.storage.from("clothes").remove([item.path]); // 古い四角い写真を消す
+
+    closeStudio();
+    await loadMyClothes();
+    renderCloset();
+  } catch (err) {
+    console.warn(err);
+    $s("studioStatus").textContent = "貼り替えできへんかった…";
+    $s("studioSub").textContent = "ネットにつながってるか確認して、もう一回押してね";
+  }
+  buttons.forEach(b => b.disabled = false);
+}
 
 // できたシールを登録フォームにセット
 function useSticker(canvas) {
@@ -1021,6 +1071,8 @@ function openDetail(item) {
   });
   document.getElementById("detailConfirm").hidden = true;
   document.getElementById("detailDel").hidden = false;
+  document.getElementById("detailRecut").hidden = !!item.isCut; // もう切り抜いてあるシールには出さない
+  document.getElementById("detailMsg").textContent = "";
   document.getElementById("detailSheet").classList.add("open");
 }
 function closeDetail() {
@@ -1032,6 +1084,24 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
 document.getElementById("detailSheet").addEventListener("click", e => {
   if (e.target.id === "detailSheet") closeDetail();
 });
+document.getElementById("detailRecut").addEventListener("click", async () => {
+  const item = detailItem; if (!item) return;
+  const msg = document.getElementById("detailMsg");
+  msg.textContent = "写真を読み込み中…";
+  try {
+    // 倉庫の写真をもらってきて、シール工房に渡す
+    const res = await fetch(item.photo);
+    if (!res.ok) throw new Error("写真を取ってこれへんかった");
+    const photo = await loadPhoto(await res.blob(), 900);
+    msg.textContent = "";
+    closeDetail();
+    startStudio(photo, item);
+  } catch (err) {
+    console.warn(err);
+    msg.textContent = "写真を読み込めへんかった…画面を再読み込みしてもう一回試してね";
+  }
+});
+
 document.getElementById("detailDel").addEventListener("click", () => {
   document.getElementById("detailDel").hidden = true;
   document.getElementById("detailConfirm").hidden = false;
