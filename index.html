@@ -96,9 +96,15 @@
   #filterChips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
   #filterChips::-webkit-scrollbar { display: none; }
   #filterChips .chip { flex: none; }
+  /* シール帳の幅に合わせて、1マスの大きさを決める（コンテナクエリ） */
+  #closetScreen { container-type: inline-size; }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    --cols: 3; /* スマホは3列。広い画面は下で増やす */
+    grid-template-columns: repeat(var(--cols), 1fr);
+    /* 1マスの高さ＝1マスの幅＋下の文字の分。縦長のシールは2マス分使う */
+    grid-auto-rows: calc((100cqw - 30px - (var(--cols) - 1) * 14px) / var(--cols) + 22px);
+    grid-auto-flow: row dense; /* 大きいシールのせいで空いたすき間を、あとのシールで埋める */
     gap: 18px 14px;
     margin-top: 12px;
     padding: 18px 14px;
@@ -109,13 +115,19 @@
     border-radius: 18px;
   }
   /* シール1枚 */
+  @container (min-width: 480px) { .grid { --cols: 4; } }
+  @container (min-width: 680px) { .grid { --cols: 5; } }
+  @container (min-width: 880px) { .grid { --cols: 6; } }
   .item {
     border: none; background: none; padding: 0; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 6px;
     font: inherit; color: inherit;
+    min-height: 0; height: 100%;
   }
+  .item.tall { grid-row: span 2; }    /* 縦長のシール（パンツ・ワンピースなど） */
+  .item.wide { grid-column: span 2; } /* 横長のシール（靴・バッグなど） */
   .item img {
-    width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block;
+    width: 100%; flex: 1; min-height: 0; object-fit: cover; display: block;
     background: #fff; border: 5px solid #fff; border-radius: 12px;
     box-shadow: 0 2px 6px rgba(43, 43, 43, .18);
     transform: rotate(var(--tilt, 0deg));
@@ -1392,7 +1404,15 @@ function renderCloset() {
     const img = document.createElement("img");
     img.src = item.photo;
     img.alt = "";
-    if (item.isCut) img.className = "cut";
+    if (item.isCut) {
+      img.className = "cut";
+      // シールの形を見て、縦長なら縦に2マス、横長なら横に2マス使う
+      img.addEventListener("load", () => {
+        const r = img.naturalHeight / img.naturalWidth;
+        if (r > 1.4) card.classList.add("tall");
+        else if (r < 0.62) card.classList.add("wide");
+      });
+    }
     // シール帳っぽく少し傾ける（毎回同じ傾きになるよう、IDから決める）
     img.style.setProperty("--tilt", tiltOf(item.id) + "deg");
 
