@@ -364,8 +364,8 @@
     .petatext { animation: pop .8s ease-out forwards; }
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 25% { opacity: 1; transform: translate(-50%, -80%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -140%); } }
   }
-  .sel-tools { display: flex; gap: 6px; max-width: 420px; margin: 10px auto 0; }
-  .sel-tools button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 9px 2px; font-size: 14px; cursor: pointer; }
+  .sel-tools { display: flex; flex-wrap: wrap; gap: 6px; max-width: 420px; margin: 10px auto 0; }
+  .sel-tools button { flex: 1 1 22%; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 9px 2px; font-size: 14px; cursor: pointer; }
   .sel-tools .peel { color: var(--accent); border-color: var(--accent); }
   .doll-set { max-width: 420px; margin: 12px auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
   .doll-set summary { cursor: pointer; font-size: 14px; font-weight: bold; }
@@ -505,6 +505,8 @@
       <button type="button" data-act="bigger" aria-label="大きく">＋</button>
       <button type="button" data-act="left" aria-label="左に回す">↺</button>
       <button type="button" data-act="right" aria-label="右に回す">↻</button>
+      <button type="button" data-act="front">前へ</button>
+      <button type="button" data-act="back">後ろへ</button>
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
@@ -779,6 +781,21 @@ function blobToCanvas(blob) {
   });
 }
 
+// ---------- うっすら残ったモヤを消す ----------
+// 背景を消したあと、半透明のモヤ（壁や床の消し残し）が残ることがある。
+// 透明度が低いところは完全に透明にして、シールにモヤが入らないようにする
+function cleanHaze(src) {
+  const ctx = src.getContext("2d", { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, src.width, src.height);
+  const d = img.data;
+  for (let i = 3; i < d.length; i += 4) {
+    if (d[i] < 110) d[i] = 0;                  // うすいところは消す
+    else if (d[i] < 230) d[i] = Math.min(255, Math.round((d[i] - 110) * 255 / 120)); // ふちはくっきり寄りに
+  }
+  ctx.putImageData(img, 0, 0);
+  return src;
+}
+
 // ---------- 透明なところを切り落とす（服のまわりの余白をなくす） ----------
 function trimTransparent(src) {
   const ctx = src.getContext("2d");
@@ -938,6 +955,7 @@ async function startStudio(photo, target) {
         $s("studioSub").textContent = "服のまわりを切ってるよ";
       }
     });
+    cleanHaze(raw); // うっすら残ったモヤを消す
     const trimmed = trimTransparent(raw);
     if (!trimmed) throw new Error("服がほとんど残らなかった");
     studio.mask = makeMask(raw, studio.photo.width, studio.photo.height); // あとで直せるように型紙を取っておく
@@ -1826,7 +1844,8 @@ async function placeCloth(cloth) {
   const r = await stickerRatio(cloth);
   const box = fitBox(cat);
   const w = Math.min(box.w, box.h / r); // 箱に収まる幅
-  board.items[cat] = { cloth, ratio: r, x: box.cx, y: box.top + (w * r) / 2, w, rot: (Math.random() * 6 - 3) };
+  const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
+  board.items[cat] = { cloth, ratio: r, x: box.cx, y: box.top + (w * r) / 2, w, rot: (Math.random() * 6 - 3), z: keepZ ?? (Z[cat] || 3) * 10 };
   board.selected = cat;
   renderBoard(cat);
   try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
@@ -1853,7 +1872,7 @@ function renderBoard(petaCat) {
     img.style.width = (it.w / BOARD_W * 100) + "%";
     img.style.height = (h / BOARD_H * 100) + "%";
     img.style.transform = `rotate(${it.rot}deg)`;
-    img.style.zIndex = Z[cat] || 3;
+    img.style.zIndex = it.z;
     bindPlaced(img, cat);
     stage.appendChild(img);
   });
@@ -1938,6 +1957,10 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
   if (act === "right") it.rot += 5;
+  // 重なり順：ほかのシールより1つ上／1つ下にする
+  const others = Object.entries(board.items).filter(([k]) => k !== cat).map(([, v]) => v.z);
+  if (act === "front" && others.length) it.z = Math.max(...others) + 1;
+  if (act === "back"  && others.length) it.z = Math.min(...others) - 1;
   renderBoard();
 }));
 
@@ -2004,9 +2027,12 @@ function setupDollSettings() {
 
 // 人形を変えたら、貼ってあるシールも人形に合わせ直す
 async function refitAll() {
-  const cloths = Object.values(board.items).map(it => it.cloth);
+  const keep = Object.values(board.items).map(it => ({ cloth: it.cloth, z: it.z }));
   board.items = {};
-  for (const c of cloths) await placeCloth(c);
+  for (const k of keep) {
+    await placeCloth(k.cloth);
+    board.items[CAT_CODE[k.cloth.type] || "tops"].z = k.z;
+  }
   board.selected = null;
   renderBoard();
 }
@@ -2050,7 +2076,7 @@ document.getElementById("boardSave").addEventListener("click", async e => {
   try {
     const layout = {
       doll: { ...board.doll },
-      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10 }))
+      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z }))
     };
     const { data: c, error } = await db.from("coordes").insert({
       visibility: board.vis,
