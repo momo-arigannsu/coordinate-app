@@ -327,7 +327,8 @@
   .ed-tools { padding: 4px 14px 12px; }
   .ed-modes { display: flex; gap: 8px; }
   .ed-modes .chip { flex: 1; text-align: center; padding: 10px; }
-  .ed-size { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--sub); margin: 12px 2px; }
+  .ed-size { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--sub); margin: 12px 2px; white-space: nowrap; }
+  .ed-size input { min-width: 0; }
   .ed-size input { flex: 1; accent-color: var(--accent); }
   .ed-row { display: flex; gap: 8px; }
   .ed-row button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 4px; font-size: 14px; cursor: pointer; }
@@ -418,6 +419,14 @@
   .coorde-big { max-width: 360px; }
   /* 保存したコーデのシール（見るだけ）：真ん中を基準に置く */
   .ro-sticker { position: absolute; transform-origin: 50% 50%; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(43, 43, 43, .25)); }
+
+  /* 使い方ガイド */
+  .help-btn { width: 30px; height: 30px; padding: 0 !important; border-radius: 50%; font-weight: 700; }
+  details.help { border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 8px; padding: 0 12px; }
+  details.help summary { cursor: pointer; padding: 12px 0; font-weight: 700; font-size: 14px; }
+  details.help ul { margin: 0 0 12px; padding-left: 1.2em; font-size: 13px; line-height: 1.7; }
+  details.help p { margin: 0 0 8px; font-size: 13px; line-height: 1.7; }
+  .sel-tools button:disabled { opacity: .5; cursor: default; }
 </style>
 </head>
 <body class="loading">
@@ -425,6 +434,7 @@
 <header>
   MY CLOSET
   <div class="user-bar">
+    <button type="button" class="help-btn" id="helpBtn" aria-label="使い方ガイドを開く">？</button>
     <button type="button" class="name" id="userName" aria-label="プロフィール設定を開く"></button>
     <button type="button" id="logoutBtn">ログアウト</button>
   </div>
@@ -551,7 +561,7 @@
 
     <div class="sel-tools" style="margin-top:12px">
       <button type="button" id="boardDollBtn">マネキンを変える</button>
-      <button type="button" id="boardDollReset" hidden>いつものマネキンに戻す</button>
+      <button type="button" id="boardDollReset">わたしのマネキンに戻す</button>
     </div>
 
     <div class="label" style="margin-top:16px">わたしのシール帳から選ぶ</div>
@@ -651,7 +661,7 @@
       <button type="button" class="chip on" data-mode="erase">🧽 消しゴム</button>
       <button type="button" class="chip" data-mode="restore">✏️ ペンで戻す</button>
     </div>
-    <label class="ed-size">太さ <input type="range" id="edSize" min="6" max="70" value="26"></label>
+    <label class="ed-size">消しゴム・ペンの太さ <input type="range" id="edSize" min="6" max="70" value="26"></label>
     <div class="ed-row">
       <button type="button" id="edUndo">↶ 戻す</button>
       <button type="button" id="edZoomOut" aria-label="小さくする">－</button>
@@ -668,7 +678,7 @@
     <b id="dollEdTitle">わたしのマネキン</b>
     <button type="button" class="ed-done" id="dollEdOk">決定</button>
   </div>
-  <p class="dolled-intro" id="dollEdIntro" hidden>まずは自分に近いマネキンを作ろう！あとでプロフィールから変えられるよ</p>
+  <p class="dolled-intro" id="dollEdIntro" hidden>まずは自分に近いマネキンを作ろう！あとで右上の @ユーザー名 からいつでも変えられるよ</p>
   <div class="dolled-view">
     <div class="board-stage dolled-stage" id="dollEdStage">
       <svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg>
@@ -699,6 +709,7 @@
 <div class="sheet-bg" id="profileSheet"><div class="sheet" role="dialog" aria-label="プロフィール設定">
   <button class="close" type="button" id="profileClose">とじる</button>
   <h2 style="margin-top:4px">プロフィール設定</h2>
+  <p class="tips-note" style="margin:0 2px 10px">ここの設定は、右上の @ユーザー名 からいつでも変えられるよ</p>
 
   <div class="label">わたしのマネキン</div>
   <div class="pf-doll">
@@ -710,7 +721,7 @@
   </div>
 
   <div class="label" style="margin-top:16px">シールの白フチの太さ</div>
-  <p class="tips-note" style="margin:0 2px 8px">服のシールのまわりに付く、白いフチの太さを選べるよ</p>
+  <p class="tips-note" style="margin:0 2px 8px">服のシールのまわりに付く、白いフチの太さを選べるよ。選んだらすぐ全部のシールに反映されるよ</p>
   <div class="chips" id="fuchiChips"></div>
   <div class="pf-sample"><img id="fuchiSample" alt="白フチの見本" hidden></div>
   <p class="tips-note" id="fuchiNoSample">これから作るシールと、消しゴム・ペンで直したシールに使われるよ</p>
@@ -746,6 +757,71 @@
     </div>
   </div>
   <p class="msg" id="coordeMsg"></p>
+</div></div>
+
+<!-- 使い方ガイド：どこに何があるか -->
+<div class="sheet-bg" id="helpSheet"><div class="sheet" role="dialog" aria-label="使い方ガイド">
+  <button class="close" type="button" id="helpClose">とじる</button>
+  <h2 style="margin-top:4px">使い方ガイド</h2>
+  <p class="tips-note" style="margin:0 2px 12px">どこに何があるか、ここにまとめてるよ。右上の「？」からいつでも開けるよ</p>
+
+  <details class="help" open>
+    <summary>⚙ 設定を変えたいとき</summary>
+    <p>右上の <b>@ユーザー名</b> をタップ → プロフィール設定。ここで<b>いつでも</b>変えられるよ。</p>
+    <ul>
+      <li><b>わたしのマネキン</b>：テイスト・髪型・体型（「マネキンを作り直す」）</li>
+      <li><b>シールの白フチの太さ</b>：なし／細め／ふつう／太め</li>
+      <li><b>性別・生まれた年・都道府県</b>：統計にだけ使うよ（名前と一緒には出えへん）</li>
+    </ul>
+  </details>
+
+  <details class="help">
+    <summary>👕 服を登録する（＋服を登録）</summary>
+    <ul>
+      <li>写真を選ぶと、背景が自動で切り抜かれてシールになるよ</li>
+      <li>うまく切れへんかったら、四角・丸・ハート・雲の形のシールにもできる</li>
+      <li>種類・季節・テイストのタグを付けて保存</li>
+    </ul>
+  </details>
+
+  <details class="help">
+    <summary>📒 シール帳</summary>
+    <ul>
+      <li>登録した服のシールが並ぶよ。上のボタンで種類ごとに絞り込みできる</li>
+      <li>シールをタップすると、付けたタグを見たり、<b>✂ シールに切り抜く</b>・<b>✏ 消しゴム・ペンで直す</b>・削除ができる</li>
+    </ul>
+  </details>
+
+  <details class="help">
+    <summary>✏ 消しゴム・ペン</summary>
+    <ul>
+      <li><b>消しゴム</b>：いらないところ（ハンガーや背景）を消す</li>
+      <li><b>ペンで戻す</b>：消しすぎたところを元の写真から戻す</li>
+      <li>「消しゴム・ペンの太さ」は、なぞる線の太さ（白フチとは別）</li>
+      <li>2本指で拡大・移動、PCは「＋」「－」「全体」ボタン</li>
+    </ul>
+  </details>
+
+  <details class="help">
+    <summary>🧸 台紙（コーデを組む）</summary>
+    <ul>
+      <li>下のシールをタップすると、マネキンに貼られるよ</li>
+      <li>貼ったシールはドラッグで移動、2本指で大きさ・角度を変えられる（PCはボタンで）</li>
+      <li><b>前へ／後ろへ</b>で重なり順、<b>はがす</b>で外す</li>
+      <li><b>マネキンを変える</b>：この台紙だけマネキンを変える</li>
+      <li><b>わたしのマネキンに戻す</b>：設定したいつものマネキンにすぐ戻る</li>
+      <li>メモを書いて、公開範囲を選んで<b>コーデを保存</b></li>
+    </ul>
+  </details>
+
+  <details class="help">
+    <summary>📖 雑誌</summary>
+    <ul>
+      <li><b>みんな</b>：「公開」で保存されたコーデ</li>
+      <li><b>友だち</b>：お互いにお気に入りの人の「友だちだけ」のコーデ（お気に入り機能は準備中）</li>
+      <li><b>わたし</b>：自分のコーデ全部。タップで公開範囲の変更・削除ができる</li>
+    </ul>
+  </details>
 </div></div>
 
 <!-- シールの詳しいところ -->
@@ -2300,8 +2376,11 @@ function useMyDollOnBoard() {
   drawDoll();
 }
 function updateBoardDollButtons() {
+  // いつも出しておいて、もう「わたしのマネキン」のときは押せない見た目にする
   const same = JSON.stringify(board.doll) === JSON.stringify(mySettings.doll);
-  document.getElementById("boardDollReset").hidden = same;
+  const btn = document.getElementById("boardDollReset");
+  btn.disabled = same;
+  btn.textContent = same ? "わたしのマネキンで表示中" : "わたしのマネキンに戻す";
 }
 
 // ---------- シールの白フチ（画面で描く） ----------
@@ -2725,6 +2804,11 @@ document.getElementById("coordeYes").addEventListener("click", async () => {
   document.getElementById("coordeSheet").classList.remove("open");
   loadMagazine();
 });
+
+// ---------- 使い方ガイド ----------
+document.getElementById("helpBtn").addEventListener("click", () => document.getElementById("helpSheet").classList.add("open"));
+document.getElementById("helpClose").addEventListener("click", () => document.getElementById("helpSheet").classList.remove("open"));
+document.getElementById("helpSheet").addEventListener("click", e => { if (e.target.id === "helpSheet") e.target.classList.remove("open"); });
 
 // ==============================
 // 画面の切り替え（下のナビ）
