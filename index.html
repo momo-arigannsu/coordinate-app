@@ -581,6 +581,7 @@
       <button type="button" data-act="back">後ろへ</button>
       <button type="button" data-act="fit">マネキンに合わせる</button>
       <button type="button" data-act="open" id="selOpen" hidden>前を閉じる</button>
+      <button type="button" data-act="hem" id="selHem" hidden>すそを出す</button>
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
@@ -843,6 +844,7 @@
       <li>2つ以上貼ると、台紙の下に<b>重なり順</b>（手前→奥）が出るよ。下に隠れたシールもここから選べる</li>
       <li><b>前へ／後ろへ</b>で1つずつ入れかえ、<b>マネキンに合わせる</b>で位置と大きさをやり直し、<b>はがす</b>で外す</li>
       <li>アウターは最初「前を開けた」状態で貼られて、中の服が見えるよ。アウターを選ぶと<b>前を閉じる／開ける</b>を切り替えられる</li>
+      <li>アウターの下のトップスは、袖がアウターの中に入ったことにして隠れるよ。トップスを選ぶと<b>すそを出す／しまう</b>を切り替えられる</li>
       <li>服の上に首が見えるようになってるよ。タートルネックやハイネックは、シール帳でその服をタップ →「首まわり：ハイネック」にすると首がかくれる</li>
       <li><b>マネキンを変える</b>：この台紙だけマネキンを変える</li>
       <li><b>わたしのマネキンに戻す</b>：設定したいつものマネキンにすぐ戻る</li>
@@ -2251,7 +2253,12 @@ async function analyzeTop(cloth) {
     const by = Math.round(h * 0.22);
     let b0 = -1, b1 = -1;
     for (let x = 0; x < w; x++) if (alpha(x, by)) { if (b0 < 0) b0 = x; b1 = x; }
+    // すその高さ：真ん中あたりの列で、服がある一番下（袖口ではなく体のすそ）
+    const hs = [];
+    for (let x = Math.round(w * 0.45); x <= Math.round(w * 0.55); x++) if (top[x] >= 0) hs.push(bot[x]);
+    hs.sort((a, b) => a - b);
     res = {
+      hem: hs.length ? hs[Math.floor(hs.length / 2)] / h : 1,
       sleeves: hasSleeve(l, -1) && hasSleeve(r, 1),
       bust: b0 < 0 ? null : (b1 - b0) / w, bustCenter: b0 < 0 ? 0.5 : (b0 + b1) / 2 / w,
       torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
@@ -2632,6 +2639,10 @@ function renderBoard(petaCat) {
   const ob = document.getElementById("selOpen");
   ob.hidden = !(board.selected === "outer" && sel && sel.shape);
   if (!ob.hidden) ob.textContent = sel.open ? "前を閉じる" : "前を開ける";
+  // アウターの下のトップスを選んでいるときだけ「すそを出す／しまう」
+  const hb = document.getElementById("selHem");
+  hb.hidden = !(board.selected === "tops" && board.items.outer);
+  if (!hb.hidden) hb.textContent = sel.hemOut ? "すそをしまう" : "すそを出す";
   renderLayerRow();
   renderBoardDrawer();
 }
@@ -2645,14 +2656,25 @@ function openShift(it) { return it.w * ((it.shape && it.shape.torso) || 0.6) * 0
 const OPEN_ANGLE = 5; // 左右の前身頃を、えりの真ん中を軸に外へ傾ける角度
 // アウターの下に着ているトップスは、袖を見せずに体の幅だけ見せる
 // （台紙の上で、マネキンの肩幅より外を切る）
-function innerClip(it, doll) {
+function innerClip(it, doll, outer) {
   const art = dollArt(doll);
   if (!art) return "";
   const g = artGeom(art, doll);
-  const half = g.shoulderW * 0.55;
-  const l = Math.max(0, (150 - half) - (it.x - it.w / 2)) / it.w * 100;
-  const r = Math.max(0, (it.x + it.w / 2) - (150 + half)) / it.w * 100;
-  return `inset(-30% ${r}% -30% ${l}%)`;
+  const h = it.w * (it.ratio || 1), left = it.x - it.w / 2, top = it.y - h / 2;
+  const px = X => ((X - left) / it.w * 100).toFixed(2) + "%";
+  const py = Y => ((Y - top) / h * 100).toFixed(2) + "%";
+  const halfS = g.shoulderW * 0.55; // アウターのすそより上：肩幅まで（袖はアウターの中）
+  const halfH = g.hipW * 0.5;       // すそを出すとき：腰の幅まで（平置きで横にある袖口を見せない）
+  // アウターの体のすその高さ（ここより下は、すそを「しまう」なら見せない）
+  let cut = top + h * 1.3;
+  if (outer) {
+    const oh = outer.w * (outer.ratio || 1);
+    cut = outer.y - oh / 2 + ((outer.shape && outer.shape.hem) || 0.95) * oh - 3;
+  }
+  const pts = [[px(150 - halfS), "-30%"], [px(150 + halfS), "-30%"], [px(150 + halfS), py(cut)]];
+  if (it.hemOut) pts.push([px(150 + halfH), py(cut)], [px(150 + halfH), "130%"], [px(150 - halfH), "130%"], [px(150 - halfH), py(cut)]);
+  pts.push([px(150 - halfS), py(cut)]);
+  return "polygon(" + pts.map(p => p.join(" ")).join(", ") + ")";
 }
 function placeImg(img, it) {
   const h = it.w * it.ratio;
@@ -2668,7 +2690,7 @@ function placeImg(img, it) {
     tilt = L ? OPEN_ANGLE : -OPEN_ANGLE;
     img.style.transformOrigin = `${c * 100}% 0%`;
   } else if (img.dataset.cat === "tops" && board.items.outer) {
-    img.style.clipPath = innerClip(it, board.doll); // アウターの下は袖を見せない
+    img.style.clipPath = innerClip(it, board.doll, board.items.outer); // アウターの下は袖を見せない
   } else img.style.clipPath = "";
   img.style.left = (left / BOARD_W * 100) + "%";
   img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
@@ -2726,6 +2748,7 @@ function bindPlaced(img, cat) {
     start = pts.size ? { it: { ...board.items[cat] }, pts: new Map([...pts].map(([k, v]) => [k, { ...v }])) } : null;
     // 指を離したら、服の位置に合わせて腕の角度を合わせ直す
     if (!pts.size && JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
+    if (!pts.size && cat === "outer" && board.items.tops) renderBoard(); // 下の服の切り方を合わせ直す
   };
   img.addEventListener("pointerup", end);
   img.addEventListener("pointercancel", end);
@@ -2746,6 +2769,7 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   const act = b.dataset.act;
   if (act === "peel") return peel(cat);
   if (act === "open") { it.open = !it.open; return renderBoard(); }
+  if (act === "hem") { it.hemOut = !it.hemOut; return renderBoard(); }
   if (act === "bigger")  it.w = Math.min(320, it.w * 1.08);
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
@@ -3091,7 +3115,8 @@ document.getElementById("boardSave").addEventListener("click", async e => {
       items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z,
         split: it.open && it.shape ? Math.round(it.shape.center * 1000) / 1000 : null, // 前を開けたアウターの真ん中の線
         shift: it.open && it.shape ? Math.round(openShift(it) * 10) / 10 : null,      // そのときに左右へずらした量
-        vopen: it.open && it.shape ? true : null }))                                    // V字に開いたか
+        vopen: it.open && it.shape ? true : null,                                       // V字に開いたか
+        clip: cat === "tops" && board.items.outer ? innerClip(it, board.doll, board.items.outer) : null })) // アウターの下の切り方
     };
     const { data: c, error } = await db.from("coordes").insert({
       visibility: board.vis,
@@ -3189,7 +3214,7 @@ function renderCoordeInto(stage, entry) {
         img.style.clipPath = half === "L" ? `inset(-30% ${(1 - it.split) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${it.split * 100}%)`;
         if (it.vopen) { tilt = half === "L" ? OPEN_ANGLE : -OPEN_ANGLE; img.style.transformOrigin = `${it.split * 100}% 0%`; }
       } else if (it.slot === "tops" && hasOuter) {
-        img.style.clipPath = innerClip(it, doll); // アウターの下は袖を見せない
+        img.style.clipPath = it.clip || ""; // 保存したときの「アウターの下の切り方」
       }
       img.style.left = (x / BOARD_W * 100) + "%";
       img.style.top = (it.y / BOARD_H * 100) + "%";
