@@ -388,6 +388,7 @@
 
   /* ===== マネキン作り画面・プロフィール ===== */
   .board-stage canvas.doll-canvas { position: absolute; z-index: 0; pointer-events: none; }
+  .board-stage canvas.doll-neck { position: absolute; z-index: 45; pointer-events: none; }
   .doll-editor { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   .dolled-intro { margin: 0 16px 6px; font-size: 13px; color: var(--accent); text-align: center; }
@@ -579,6 +580,7 @@
       <button type="button" data-act="front">前へ</button>
       <button type="button" data-act="back">後ろへ</button>
       <button type="button" data-act="fit">マネキンに合わせる</button>
+      <button type="button" data-act="open" id="selOpen" hidden>前を閉じる</button>
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
@@ -840,6 +842,8 @@
       <li>貼ったシールはドラッグで移動、2本指で大きさ・角度を変えられる（PCはボタンで）</li>
       <li>2つ以上貼ると、台紙の下に<b>重なり順</b>（手前→奥）が出るよ。下に隠れたシールもここから選べる</li>
       <li><b>前へ／後ろへ</b>で1つずつ入れかえ、<b>マネキンに合わせる</b>で位置と大きさをやり直し、<b>はがす</b>で外す</li>
+      <li>アウターは最初「前を開けた」状態で貼られて、中の服が見えるよ。アウターを選ぶと<b>前を閉じる／開ける</b>を切り替えられる</li>
+      <li>服の上に首が見えるようになってるよ。タートルネックやハイネックは、シール帳でその服をタップ →「首まわり：ハイネック」にすると首がかくれる</li>
       <li><b>マネキンを変える</b>：この台紙だけマネキンを変える</li>
       <li><b>わたしのマネキンに戻す</b>：設定したいつものマネキンにすぐ戻る</li>
       <li>メモを書いて、公開範囲を選んで<b>コーデを保存</b></li>
@@ -864,6 +868,11 @@
   <!-- 前に登録した四角い写真を、あとから切り抜く -->
   <button class="btn sub" type="button" id="detailRecut" style="margin-top:16px">✂ シールに切り抜く</button>
   <button class="btn sub" type="button" id="detailFix" style="margin-top:16px">✏ 消しゴム・ペンで直す</button>
+  <div id="detailNeckRow" hidden>
+    <div class="label" style="margin-top:14px">首まわり</div>
+    <div class="chips" id="detailNeck"></div>
+    <p class="tips-note" style="margin:4px 2px 0">タートルネック・ハイネックは、台紙で首がかくれるようにするよ</p>
+  </div>
   <div class="msg" id="detailMsg"></div>
   <button class="del-link" type="button" id="detailDel">このシールを削除する</button>
   <div class="confirm" id="detailConfirm" hidden>
@@ -1678,7 +1687,8 @@ async function loadMyClothes() {
     type: CAT_NAME[c.category] || c.category,
     seasons: c.season || [],
     vibes: c.styles || [],
-    color: c.color || ""
+    color: c.color || "",
+    highneck: c.sub_category === "highneck" // タートル・ハイネック（首がかくれる服）
   }));
 }
 
@@ -1845,6 +1855,7 @@ function openDetail(item) {
   document.getElementById("detailDel").hidden = false;
   document.getElementById("detailRecut").hidden = !!item.isCut; // もう切り抜いてあるシールには出さない
   document.getElementById("detailFix").hidden = !item.maskPath;  // 型紙があるシールだけ直せる
+  renderDetailNeck();
   document.getElementById("detailMsg").textContent = "";
   document.getElementById("detailSheet").classList.add("open");
 }
@@ -1853,6 +1864,29 @@ function closeDetail() {
   detailItem = null;
 }
 document.getElementById("detailClose").addEventListener("click", closeDetail);
+function renderDetailNeck() {
+  const item = detailItem;
+  const show = item && ["トップス", "アウター", "ワンピース"].includes(item.type);
+  document.getElementById("detailNeckRow").hidden = !show;
+  if (!show) return;
+  const box = document.getElementById("detailNeck");
+  box.innerHTML = "";
+  [[false, "ふつう"], [true, "ハイネック"]].forEach(([v, name]) => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip" + (!!item.highneck === v ? " on" : "");
+    c.textContent = name;
+    c.addEventListener("click", async () => {
+      const { error } = await db.from("clothes").update({ sub_category: v ? "highneck" : null }).eq("id", item.id);
+      if (error) { document.getElementById("detailMsg").textContent = "変えられへんかった…"; return; }
+      item.highneck = v;
+      // 台紙に貼ってあったら、そっちにも反映
+      Object.values(board.items).forEach(it => { if (it.cloth.id === item.id) it.cloth.highneck = v; });
+      renderDetailNeck();
+    });
+    box.appendChild(c);
+  });
+}
 // シートの外（暗いところ）を押しても閉じる
 document.getElementById("detailSheet").addEventListener("click", e => {
   if (e.target.id === "detailSheet") closeDetail();
@@ -2126,7 +2160,12 @@ function dollParts(file, img, m) {
       for (let i = 0; i < w * h; i++) if (!armMask[i]) for (let k = 0; k < 4; k++) bd.data[i * 4 + k] = data.data[i * 4 + k];
       const bc = document.createElement("canvas"); bc.width = w; bc.height = h;
       bc.getContext("2d").putImageData(bd, 0, 0);
-      parts = { body: bc, arms };
+      // 首の太さ：首と肩のあいだの高さで、真ん中を通る肌の幅
+      const ny = Math.round((m.neck + m.shoulderY) / 2);
+      let n0 = Math.round(w / 2), n1 = n0;
+      while (n0 > 0 && A(n0 - 1, ny)) n0--;
+      while (n1 < w - 1 && A(n1 + 1, ny)) n1++;
+      parts = { body: bc, arms, neckHalf: Math.min((n1 - n0) / 2, m.shoulderW * 0.2) };
     }
   } catch (err) { console.warn("腕を切り分けられへんかった", err); }
   dollPartsCache[file] = parts;
@@ -2244,7 +2283,9 @@ function poseFor(it, doll = board.doll) {
     const hX = pX + (a.hx - a.px) * k * fr.armS, hY = pY + (a.hy - a.py) * k * fr.armS;
     // シールの真ん中を中心に、回した角度ぶん袖口の位置も回す
     const t = (it.rot || 0) * Math.PI / 180;
-    const ox = (cuff.x - 0.5) * it.w, oy = (cuff.y - 0.5) * h;
+    let ox = (cuff.x - 0.5) * it.w;
+    const oy = (cuff.y - 0.5) * h;
+    if (it.open) ox += (a.dir < 0 ? -1 : 1) * openShift(it); // 前を開けたぶん左右に広がる
     const cX = it.x + ox * Math.cos(t) - oy * Math.sin(t), cY = it.y + ox * Math.sin(t) + oy * Math.cos(t);
     let d = (Math.atan2(cY - pY, cX - pX) - Math.atan2(hY - pY, hX - pX)) * 180 / Math.PI;
     if (d > 180) d -= 360; if (d < -180) d += 360;
@@ -2261,12 +2302,14 @@ function poseFor(it, doll = board.doll) {
   return out;
 }
 // いちばん外に着ている服（アウター＞トップス・ワンピース）の袖口に腕を合わせる
+// neck：首を服の上に重ねて見せるか（ハイネックの服を着ていたら見せない）
 function boardPose(items = board.items) {
-  for (const cat of ["outer", "tops", "onepiece"]) {
-    const it = items[cat];
-    if (it && it.shape) return poseFor(it);
-  }
-  return null;
+  const worn = ["outer", "tops", "onepiece"].map(c => items[c]).filter(Boolean);
+  if (!worn.length) return null;
+  const neck = !worn.some(it => it.cloth.highneck);
+  const top = worn.find(it => it.shape);
+  const arms = (top && poseFor(top)) || { l: 0, r: 0 };
+  return { ...arms, neck };
 }
 
 
@@ -2402,6 +2445,27 @@ function drawDollInto(container, doll, onFail, pose) {
     cv.style.top = ((10 - fr.Y(m.top) * k) / BOARD_H * 100) + "%";
     cv.style.width = (cw * k / BOARD_W * 100) + "%";
     cv.style.height = (ch * k / BOARD_H * 100) + "%";
+    // 首：平置きの服は後ろ襟の内側まで写っていて首が隠れるので、
+    // あごから鎖骨あたりまでを、丸い襟ぐりの形に切り取って服の上に重ねる
+    let nc = container.querySelector("canvas.doll-neck");
+    if (!nc) { nc = document.createElement("canvas"); nc.className = "doll-neck"; container.appendChild(nc); }
+    nc.hidden = !(pose && pose.neck);
+    if (!nc.hidden) {
+      if (nc.width !== cw || nc.height !== ch) { nc.width = cw; nc.height = ch; }
+      const g = nc.getContext("2d");
+      g.clearRect(0, 0, cw, ch);
+      const nY = fr.Y(m.neck), depth = (m.shoulderY - m.neck) * 0.95;
+      const hw = (parts && parts.neckHalf ? parts.neckHalf : m.shoulderW * 0.11) * 1.9;
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, cw, nY);                                 // あごから上
+      g.ellipse(cw / 2, nY, hw, depth, 0, 0, Math.PI);       // 首から鎖骨まで（U字）
+      g.clip();
+      g.drawImage(cv, 0, 0);
+      g.restore();
+      nc.style.left = cv.style.left; nc.style.top = cv.style.top;
+      nc.style.width = cv.style.width; nc.style.height = cv.style.height;
+    }
     cv.hidden = false;
     return;
   }
@@ -2503,7 +2567,9 @@ async function placeCloth(cloth) {
     }
   }
   const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
-  board.items[cat] = { cloth, ratio: r, x, y: box.top + (w * r) / 2, w, rot, z: keepZ ?? (Z[cat] || 3) * 10, shape };
+  const keepOpen = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].open : null;
+  board.items[cat] = { cloth, ratio: r, x, y: box.top + (w * r) / 2, w, rot, z: keepZ ?? (Z[cat] || 3) * 10, shape,
+    open: cat === "outer" && !!shape && (keepOpen ?? true) }; // アウターは最初「前を開けた」状態
   board.selected = cat;
   renderBoard(cat);
   try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
@@ -2520,22 +2586,27 @@ function renderBoard(petaCat) {
   if (JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
   stage.querySelectorAll(".placed").forEach(e => e.remove());
   Object.entries(board.items).forEach(([cat, it]) => {
-    const img = new Image();
-    img.src = it.cloth.photo;
-    img.alt = it.cloth.type;
-    img.className = "placed" + (cat === board.selected ? " selected" : "") + (cat === petaCat ? " peta" : "");
-    img.dataset.cat = cat;
-    const h = it.w * it.ratio;
-    img.style.left = ((it.x - it.w / 2) / BOARD_W * 100) + "%";
-    img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
-    img.style.width = (it.w / BOARD_W * 100) + "%";
-    img.style.height = (h / BOARD_H * 100) + "%";
-    img.style.transform = `rotate(${it.rot}deg)`;
-    img.style.zIndex = it.z;
-    bindPlaced(img, cat);
-    stage.appendChild(img);
-    if (it.cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
+    const make = half => {
+      const img = new Image();
+      img.src = it.cloth.photo;
+      img.alt = it.cloth.type;
+      img.className = "placed" + (cat === board.selected ? " selected" : "") + (cat === petaCat ? " peta" : "");
+      img.dataset.cat = cat;
+      if (half) img.dataset.half = half;
+      placeImg(img, it);
+      img.style.zIndex = it.z;
+      bindPlaced(img, cat);
+      stage.appendChild(img);
+      if (it.cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
+      return img;
+    };
+    if (it.open && it.shape) {
+      // 前を開けたアウター：左半分と右半分を別々に置く（動かすときは2枚いっしょ）
+      const L = make("L"), R = make("R");
+      L._twin = R; R._twin = L;
+    } else make(null);
   });
+  placeNeckLayer(stage, Object.entries(board.items));
   if (petaCat && board.items[petaCat]) {
     const it = board.items[petaCat];
     const t = document.createElement("span");
@@ -2548,8 +2619,41 @@ function renderBoard(petaCat) {
   }
   document.getElementById("boardHint").hidden = Object.keys(board.items).length > 0;
   document.getElementById("selTools").hidden = !board.selected;
+  // アウターを選んでいるときだけ「前を開ける／閉じる」
+  const sel = board.items[board.selected];
+  const ob = document.getElementById("selOpen");
+  ob.hidden = !(board.selected === "outer" && sel && sel.shape);
+  if (!ob.hidden) ob.textContent = sel.open ? "前を閉じる" : "前を開ける";
   renderLayerRow();
   renderBoardDrawer();
+}
+
+// ---------- アウターの前を開ける ----------
+// 体の真ん中の線で左右に分けて、少しずつ外へずらす（すき間から中の服が見える）
+const OPEN_GAP = 0.07; // 片側でずらす量（シールの幅に対する割合。古い保存データ用）
+// 片側でずらす量：袖を除いた「体の部分」の幅の13%（袖が広がっていてもずらしすぎない）
+function openShift(it) { return it.w * ((it.shape && it.shape.torso) || 0.6) * 0.13; }
+function placeImg(img, it) {
+  const h = it.w * it.ratio;
+  let left = it.x - it.w / 2;
+  const c = it.open && it.shape ? it.shape.center : null;
+  if (c != null && img.dataset.half) {
+    left += (img.dataset.half === "L" ? -1 : 1) * openShift(it);
+    img.style.clipPath = img.dataset.half === "L"
+      ? `inset(-30% ${(1 - c) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${c * 100}%)`;
+  } else img.style.clipPath = "";
+  img.style.left = (left / BOARD_W * 100) + "%";
+  img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
+  img.style.width = (it.w / BOARD_W * 100) + "%";
+  img.style.height = (h / BOARD_H * 100) + "%";
+  img.style.transform = `rotate(${it.rot}deg)`;
+}
+// 首の重ね絵は、いちばん上に着ている服より1つ上に置く
+function placeNeckLayer(stage, items) {
+  const nc = stage.querySelector("canvas.doll-neck");
+  if (!nc) return;
+  const zs = items.filter(([cat]) => ["outer", "tops", "onepiece"].includes(cat)).map(([, it]) => it.z || 10);
+  nc.style.zIndex = zs.length ? Math.max(...zs) + 1 : 1;
 }
 
 // ---------- 貼ったシールを指で動かす・2本指で拡大と回転 ----------
@@ -2601,12 +2705,8 @@ function bindPlaced(img, cat) {
 // 描き直さずに、位置と大きさだけ変える（なめらかに動かすため）
 function moveOnly(img, it) {
   requestAnimationFrame(() => applyFuchi(img)); // 大きさが変わったら白フチの太さも合わせる
-  const h = it.w * it.ratio;
-  img.style.left = ((it.x - it.w / 2) / BOARD_W * 100) + "%";
-  img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
-  img.style.width = (it.w / BOARD_W * 100) + "%";
-  img.style.height = (h / BOARD_H * 100) + "%";
-  img.style.transform = `rotate(${it.rot}deg)`;
+  placeImg(img, it);
+  if (img._twin) { placeImg(img._twin, it); requestAnimationFrame(() => applyFuchi(img._twin)); }
 }
 // シール以外を押したら選ぶのをやめる
 document.getElementById("board").addEventListener("pointerdown", e => {
@@ -2617,6 +2717,7 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   const cat = board.selected, it = board.items[cat]; if (!it) return;
   const act = b.dataset.act;
   if (act === "peel") return peel(cat);
+  if (act === "open") { it.open = !it.open; return renderBoard(); }
   if (act === "bigger")  it.w = Math.min(320, it.w * 1.08);
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
@@ -2959,7 +3060,9 @@ document.getElementById("boardSave").addEventListener("click", async e => {
     const layout = {
       doll: { ...board.doll },
       pose: boardPose(),
-      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z }))
+      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z,
+        split: it.open && it.shape ? Math.round(it.shape.center * 1000) / 1000 : null, // 前を開けたアウターの真ん中の線
+        shift: it.open && it.shape ? Math.round(openShift(it) * 10) / 10 : null }))     // そのときに左右へずらした量
     };
     const { data: c, error } = await db.from("coordes").insert({
       visibility: board.vis,
@@ -3043,18 +3146,28 @@ function renderCoordeInto(stage, entry) {
   (layout.items || []).forEach(it => {
     const cloth = entry.clothMap[it.clothId];
     if (!cloth || !cloth.photo) return; // 服が削除されていたら飛ばす
-    const img = new Image();
-    img.src = cloth.photo;
-    img.alt = "";
-    img.className = "ro-sticker";
-    img.style.left = (it.x / BOARD_W * 100) + "%";
-    img.style.top = (it.y / BOARD_H * 100) + "%";
-    img.style.width = (it.w / BOARD_W * 100) + "%";
-    img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
-    img.style.zIndex = it.z || 10;
-    if (cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
-    stage.appendChild(img);
+    // 前を開けたアウターは、左半分と右半分に分けて置く
+    const halves = it.split != null ? ["L", "R"] : [null];
+    halves.forEach(half => {
+      const img = new Image();
+      img.src = cloth.photo;
+      img.alt = "";
+      img.className = "ro-sticker";
+      let x = it.x;
+      if (half) {
+        x += (half === "L" ? -1 : 1) * (it.shift ?? it.w * OPEN_GAP);
+        img.style.clipPath = half === "L" ? `inset(-30% ${(1 - it.split) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${it.split * 100}%)`;
+      }
+      img.style.left = (x / BOARD_W * 100) + "%";
+      img.style.top = (it.y / BOARD_H * 100) + "%";
+      img.style.width = (it.w / BOARD_W * 100) + "%";
+      img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
+      img.style.zIndex = it.z || 10;
+      if (cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
+      stage.appendChild(img);
+    });
   });
+  placeNeckLayer(stage, (layout.items || []).map(it => [it.slot, it]));
   const d = c.date ? new Date(c.date + "T00:00:00") : new Date(c.created_at);
   const W = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const date = document.createElement("div");
