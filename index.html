@@ -2099,7 +2099,13 @@ function dollParts(file, img, m) {
         ag.putImageData(ad, 0, 0);
         // 回す軸（肩の関節）：わきの下の高さの腕の真ん中より少し上
         const px = (s.arm[0] + s.arm[1]) / 2, py = m.shoulderY + (ay - m.shoulderY) * 0.45;
-        return { img: ac, px, py, dir: s.dir };
+        // 手の先：腕の中で、肩からいちばん遠いところ
+        let hx = px, hy = py, best = 0;
+        for (let i = 0; i < w * h; i++) if (mine[i]) {
+          const x = i % w, y = (i - x) / w, dd = (x - px) ** 2 + (y - py) ** 2;
+          if (dd > best) { best = dd; hx = x; hy = y; }
+        }
+        return { img: ac, px, py, hx, hy, dir: s.dir };
       });
       // 腕を抜いた体の絵
       const bd = g.createImageData(w, h);
@@ -2155,28 +2161,65 @@ async function analyzeTop(cloth) {
     for (; left < w && top[left] < 0; left++);
     for (; right > 0 && top[right] < 0; right--);
     const tl = l ?? left, tr = r ?? right;
+    // 袖口：いちばん外側の列から少し内側までの帯で、いちばん下の点（手が出てくるところ）
+    const cuff = (edge, dir) => {
+      const band = Math.max(3, Math.round(w * 0.07));
+      let by = -1, bx = edge;
+      for (let k = 0; k < band; k++) {
+        const x = edge - dir * k;
+        if (x >= 0 && x < w && top[x] >= 0 && bot[x] > by) { by = bot[x]; bx = x; }
+      }
+      return by < 0 ? null : { x: (edge - dir * band / 2) / w, y: by / h };
+    };
     res = {
       torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
-      armL: sleeve(l, -1), armR: sleeve(r, 1)
+      cuffL: cuff(left, -1), cuffR: cuff(right, 1)
     };
   } catch (err) { console.warn("シールの形を調べられへんかった", err); }
   shapeCache[key] = res;
   return res;
 }
 
-// 袖の向きから、マネキンの腕を何度開くか
-// （人形の腕はもともと少し外を向いているので、そのぶんを引く）
-const ARM_NATURAL = 80;
-function armAngle(sleeveDeg) {
-  if (sleeveDeg == null) return 0;
-  const a = ARM_NATURAL - sleeveDeg;
-  return a < 8 ? 0 : Math.min(70, a);
+// 腕の角度：マネキンの「手の先」が、シールの「袖口」に来るように回す
+// （角度は台紙の上の位置で計算するので、袖が下がってても広がってても合う）
+function poseFor(it, doll = board.doll) {
+  const art = dollArt(doll);
+  const img = art && dollImgCache[art.file];
+  if (!art || !img || !img.complete || !img.naturalWidth || !it.shape) return null;
+  const parts = dollParts(art.file, img, art.m);
+  if (!parts) return null;
+  const m = art.m, k = 380 / (m.bottom - m.top), f = (doll.body || 100) / 100;
+  const start = m.neck, end = m.shoulderY + 20;
+  const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
+  const h = it.w * it.ratio;
+  const out = {};
+  parts.arms.forEach(a => {
+    const cuff = a.dir < 0 ? it.shape.cuffL : it.shape.cuffR;
+    const key = a.dir < 0 ? "l" : "r";
+    if (!cuff) { out[key] = 0; return; }
+    // 台紙の上の位置にそろえる
+    const pX = 150 + (a.px - m.w / 2) * scaleAt(a.py) * k, pY = 10 + (a.py - m.top) * k;
+    const hX = pX + (a.hx - a.px) * k, hY = pY + (a.hy - a.py) * k;
+    const cX = it.x - it.w / 2 + cuff.x * it.w, cY = it.y - h / 2 + cuff.y * h;
+    let d = (Math.atan2(cY - pY, cX - pX) - Math.atan2(hY - pY, hX - pX)) * 180 / Math.PI;
+    if (d > 180) d -= 360; if (d < -180) d += 360;
+    // 左腕は時計回り（＋）で外へ、右腕は反時計回りで外へ
+    let deg = a.dir < 0 ? d : -d;
+    deg = Math.max(-6, Math.min(75, deg));
+    out[key] = Math.abs(deg) < 2 ? 0 : Math.round(deg * 10) / 10;
+    // 袖が長くて手が隠れるときは、腕を少しだけ伸ばす（伸ばしすぎると変なので1.25倍まで）
+    // 手首が袖口に来るように（手の分＝腕の長さの12%くらいは袖口から出す）
+    const armLen = Math.hypot(hX - pX, hY - pY);
+    const reach = (Math.hypot(cX - pX, cY - pY) + armLen * 0.12) / armLen;
+    out["s" + key] = Math.round(Math.min(1.25, Math.max(1, reach)) * 100) / 100;
+  });
+  return out;
 }
-// いちばん外に着ている服（アウター＞トップス・ワンピース）の袖に腕を合わせる
+// いちばん外に着ている服（アウター＞トップス・ワンピース）の袖口に腕を合わせる
 function boardPose(items = board.items) {
   for (const cat of ["outer", "tops", "onepiece"]) {
     const it = items[cat];
-    if (it && it.shape) return { l: armAngle(it.shape.armL), r: armAngle(it.shape.armR) };
+    if (it && it.shape) return poseFor(it);
   }
   return null;
 }
@@ -2243,19 +2286,21 @@ function drawDollInto(container, doll, onFail, pose) {
   if (art) {
     const img = dollImage(art.file, () => drawDollInto(container, doll, onFail, pose),
       () => { dollImgFailed[doll.style] = true; drawDollInto(container, doll, onFail, pose); if (onFail) onFail(); });
+    if (typeof pose === "function") pose = img ? pose() : null; // 絵が読めてから計算する
     svg.innerHTML = "";
     if (!img) { cv.hidden = true; return; } // 読み込み中
     const m = art.m, f = (doll.body || 100) / 100;
     // 体型：頭はそのまま、首から肩にかけて少しずつ広げて、肩から下は f 倍の幅にする
     // （1行ずつ横に伸ばして描くので、首のところで段差ができない）
-    const cw = Math.ceil(m.w * 1.3), ch = m.h;
+    const open = pose && (pose.l || pose.r);
+    const cw = Math.ceil(m.w * (open ? 2.4 : 1.3)), ch = m.h; // 腕を開くときは横に広めに
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     const ctx = cv.getContext("2d");
     ctx.clearRect(0, 0, cw, ch);
     const start = m.neck, end = m.shoulderY + 20;
     const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
     // 腕を開くときは、腕を抜いた体の絵を描いてから、腕を回して重ねる
-    const parts = pose && (pose.l || pose.r) ? dollParts(art.file, img, m) : null;
+    const parts = open ? dollParts(art.file, img, m) : null;
     const bodySrc = parts ? parts.body : img;
     for (let y = 0; y < ch; y += 2) {
       const dw = m.w * scaleAt(y);
@@ -2264,11 +2309,15 @@ function drawDollInto(container, doll, onFail, pose) {
     if (parts) {
       parts.arms.forEach(a => {
         const deg = a.dir < 0 ? pose.l : pose.r;
+        const st = (a.dir < 0 ? pose.sl : pose.sr) || 1; // 腕を少し伸ばす（袖が長いとき）
         // 体型で横に広げたぶん、腕の位置もずらす
         const px = cw / 2 + (a.px - m.w / 2) * scaleAt(a.py);
+        const axis = Math.atan2(a.hy - a.py, a.hx - a.px); // 腕の向き
         ctx.save();
         ctx.translate(px, a.py);
         ctx.rotate(-a.dir * deg * Math.PI / 180); // 左腕は時計回り、右腕は反時計回りで外へ
+        // 腕の向きにだけ伸ばす（太さは変えない）
+        ctx.rotate(axis); ctx.scale(st, 1); ctx.rotate(-axis);
         ctx.drawImage(a.img, -a.px, -a.py);
         ctx.restore();
       });
@@ -2300,9 +2349,8 @@ function drawDollInto(container, doll, onFail, pose) {
 }
 let lastPoseKey = "";
 function drawDoll() {
-  const pose = boardPose();
-  lastPoseKey = JSON.stringify(pose);
-  drawDollInto(document.getElementById("board"), board.doll, () => refitAll(), pose);
+  lastPoseKey = JSON.stringify(boardPose());
+  drawDollInto(document.getElementById("board"), board.doll, () => refitAll(), () => boardPose());
 }
 
 // ---------- 種類ごとに、人形のどこに・どの大きさで貼るか ----------
@@ -2362,8 +2410,9 @@ async function placeCloth(cloth) {
   let x = box.cx, rot = Math.random() * 6 - 3, shape = null;
   // トップス・アウター・ワンピース：袖を除いた「体の部分」の幅をマネキンの肩幅に合わせる
   const art = dollArt();
-  if (art && cloth.isCut && (cat === "tops" || cat === "outer" || cat === "onepiece")) {
+  if (art && cloth.isRaw && (cat === "tops" || cat === "outer" || cat === "onepiece")) {
     shape = await analyzeTop(cloth);
+    if (shape) rot = 0; // 腕の角度と合わせるので、傾けない
     if (shape && shape.torso > 0.2 && shape.torso < 0.85) {
       const g = artGeom(art);
       const torsoW = g.shoulderW * (cat === "outer" ? 1.22 : 1.12);
@@ -2463,6 +2512,8 @@ function bindPlaced(img, cat) {
     pts.delete(e.pointerId);
     // 指が1本残ったら、そこから続けて動かせるように基準を取り直す
     start = pts.size ? { it: { ...board.items[cat] }, pts: new Map([...pts].map(([k, v]) => [k, { ...v }])) } : null;
+    // 指を離したら、服の位置に合わせて腕の角度を合わせ直す
+    if (!pts.size && JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
   };
   img.addEventListener("pointerup", end);
   img.addEventListener("pointercancel", end);
