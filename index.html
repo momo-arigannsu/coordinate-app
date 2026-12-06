@@ -356,8 +356,8 @@
   .placed.selected { outline: 2px dashed var(--accent); outline-offset: 3px; }
   .board-date { position: absolute; left: 14px; top: 10px; font-size: 24px; color: var(--accent); transform: rotate(-4deg); line-height: 1.1; pointer-events: none; }
   .board-date small { display: block; font-size: 14px; color: var(--sub); }
-  .board-memo { position: absolute; right: 8px; bottom: 12px; width: 30%; font-size: 15px; transform: rotate(3deg);
-    background: var(--accent-bg); padding: 8px 10px; border-radius: 4px; line-height: 1.35; word-break: break-all;
+  .board-memo { position: absolute; right: 8px; bottom: 12px; width: max-content; max-width: 48%; font-size: 15px; transform: rotate(3deg);
+    background: var(--accent-bg); padding: 6px 10px; border-radius: 4px; line-height: 1.35; overflow-wrap: anywhere; z-index: 50;
     box-shadow: 0 2px 4px rgba(43, 43, 43, .15); pointer-events: none; }
   .board-memo:empty { display: none; }
   .board-hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: var(--sub); pointer-events: none; margin: 0; }
@@ -427,6 +427,15 @@
   details.help ul { margin: 0 0 12px; padding-left: 1.2em; font-size: 13px; line-height: 1.7; }
   details.help p { margin: 0 0 8px; font-size: 13px; line-height: 1.7; }
   .sel-tools button:disabled { opacity: .5; cursor: default; }
+
+  /* 重なり順の列 */
+  .layer-row { display: flex; align-items: center; gap: 6px; max-width: 420px; margin: 10px auto 0; }
+  .layer-cap { font-size: 11px; color: var(--sub); flex: none; }
+  .layer-strip { display: flex; gap: 6px; overflow-x: auto; flex: 1; justify-content: center; }
+  .layer-strip button { position: relative; width: 46px; height: 46px; flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 4px; cursor: pointer; }
+  .layer-strip button.on { border: 2px solid var(--accent); background: var(--accent-bg); }
+  .layer-strip img { width: 100%; height: 100%; object-fit: contain; }
+  .layer-strip span { position: absolute; top: -6px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
 </style>
 </head>
 <body class="loading">
@@ -548,6 +557,12 @@
       <div class="board-memo hand" id="boardMemo"></div>
       <p class="board-hint" id="boardHint">下のシールをタップして貼ってね</p>
     </div>
+    <!-- 重なり順（手前→奥）。下に隠れたシールもここで選べる -->
+    <div class="layer-row" id="layerRow" hidden>
+      <span class="layer-cap">手前</span>
+      <div class="layer-strip" id="layerStrip"></div>
+      <span class="layer-cap">奥</span>
+    </div>
     <!-- 貼ったシールを選んだときの道具（PCでも調整できるように） -->
     <div class="sel-tools" id="selTools" hidden>
       <button type="button" data-act="smaller" aria-label="小さく">－</button>
@@ -556,6 +571,7 @@
       <button type="button" data-act="right" aria-label="右に回す">↻</button>
       <button type="button" data-act="front">前へ</button>
       <button type="button" data-act="back">後ろへ</button>
+      <button type="button" data-act="fit">マネキンに合わせる</button>
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
@@ -806,8 +822,10 @@
     <summary>🧸 台紙（コーデを組む）</summary>
     <ul>
       <li>下のシールをタップすると、マネキンに貼られるよ</li>
+      <li>トップス・アウター・ワンピースを貼ると、袖の開き方に合わせて<b>マネキンの腕が自動で開く</b>よ（平置きで撮った服でも着てる感じになる）</li>
       <li>貼ったシールはドラッグで移動、2本指で大きさ・角度を変えられる（PCはボタンで）</li>
-      <li><b>前へ／後ろへ</b>で重なり順、<b>はがす</b>で外す</li>
+      <li>2つ以上貼ると、台紙の下に<b>重なり順</b>（手前→奥）が出るよ。下に隠れたシールもここから選べる</li>
+      <li><b>前へ／後ろへ</b>で1つずつ入れかえ、<b>マネキンに合わせる</b>で位置と大きさをやり直し、<b>はがす</b>で外す</li>
       <li><b>マネキンを変える</b>：この台紙だけマネキンを変える</li>
       <li><b>わたしのマネキンに戻す</b>：設定したいつものマネキンにすぐ戻る</li>
       <li>メモを書いて、公開範囲を選んで<b>コーデを保存</b></li>
@@ -2025,6 +2043,146 @@ const DOLL_ART = {
 };
 let dollImgFailed = {}; // 絵のファイルが見つからなかったタイプ
 
+// ==============================
+// マネキンの腕を、服の袖に合わせて開く
+// ・人形の絵から「腕」だけを切り分けておく（わきの下から下で体と離れている部分＋肩の外側）
+// ・トップスのシールの形から「袖がどれくらい開いているか」を読み取って、その角度まで腕を回す
+// ==============================
+const dollPartsCache = {};
+function dollParts(file, img, m) {
+  if (dollPartsCache[file] !== undefined) return dollPartsCache[file];
+  let parts = null;
+  try {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, w, h);
+    const A = (x, y) => data.data[(y * w + x) * 4 + 3] > 60;
+    const runs = y => { const r = []; for (let x = 0; x < w; x++) { if (A(x, y)) { const s = x; while (x < w && A(x, y)) x++; r.push([s, x - 1]); } } return r; };
+    // わきの下：腕と体の間にすき間ができはじめる高さ
+    let ay = -1;
+    for (let y = m.shoulderY; y < m.crotchY; y++) {
+      if (runs(y).length >= 3 && runs(y + 2).length >= 3 && runs(y + 4).length >= 3) { ay = y; break; }
+    }
+    if (ay > 0) {
+      const r0 = runs(ay + 4);
+      const sides = [
+        { dir: -1, arm: r0[0], gap: (r0[0][1] + r0[1][0]) / 2 },
+        { dir: 1, arm: r0[r0.length - 1], gap: (r0[r0.length - 2][1] + r0[r0.length - 1][0]) / 2 }
+      ];
+      const armMask = new Uint8Array(w * h);
+      const arms = sides.map(s => {
+        const inSide = x => s.dir < 0 ? x <= s.gap : x >= s.gap;
+        // わきの下より下：腕の部分を塗りつぶしでたどる
+        const seedX = Math.round((s.arm[0] + s.arm[1]) / 2), seedY = ay + 4;
+        const st = [[seedX, seedY]];
+        const mine = new Uint8Array(w * h);
+        while (st.length) {
+          const [x, y] = st.pop();
+          if (x < 0 || y < ay || x >= w || y >= h) continue;
+          const i = y * w + x;
+          if (mine[i] || !A(x, y) || !inSide(x)) continue;
+          mine[i] = 1;
+          st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        // わきの下より上：肩の外側（すき間の線より外）も腕に入れる
+        for (let y = m.shoulderY - 6; y < ay; y++) for (let x = 0; x < w; x++) if (inSide(x) && A(x, y)) mine[y * w + x] = 1;
+        // 腕だけの絵
+        const ac = document.createElement("canvas"); ac.width = w; ac.height = h;
+        const ag = ac.getContext("2d");
+        const ad = ag.createImageData(w, h);
+        for (let i = 0; i < w * h; i++) if (mine[i]) {
+          armMask[i] = 1;
+          for (let k = 0; k < 4; k++) ad.data[i * 4 + k] = data.data[i * 4 + k];
+        }
+        ag.putImageData(ad, 0, 0);
+        // 回す軸（肩の関節）：わきの下の高さの腕の真ん中より少し上
+        const px = (s.arm[0] + s.arm[1]) / 2, py = m.shoulderY + (ay - m.shoulderY) * 0.45;
+        return { img: ac, px, py, dir: s.dir };
+      });
+      // 腕を抜いた体の絵
+      const bd = g.createImageData(w, h);
+      for (let i = 0; i < w * h; i++) if (!armMask[i]) for (let k = 0; k < 4; k++) bd.data[i * 4 + k] = data.data[i * 4 + k];
+      const bc = document.createElement("canvas"); bc.width = w; bc.height = h;
+      bc.getContext("2d").putImageData(bd, 0, 0);
+      parts = { body: bc, arms };
+    }
+  } catch (err) { console.warn("腕を切り分けられへんかった", err); }
+  dollPartsCache[file] = parts;
+  return parts;
+}
+
+// ---------- トップスのシールの形を調べる ----------
+// torso：体の部分の幅（シール全体に対する割合）と真ん中の位置
+// arms ：袖の向き（0＝真横、90＝真下）。袖が見つからなければ null
+const shapeCache = {};
+async function analyzeTop(cloth) {
+  const key = cloth.id + "|" + cloth.path;
+  if (shapeCache[key]) return shapeCache[key];
+  let res = null;
+  try {
+    const blob = await (await fetch(cloth.photo)).blob();
+    const big = await blobToCanvas(blob);
+    const src = scaleMax(big, 300);
+    const { width: w, height: h } = src;
+    const d = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const top = new Int32Array(w).fill(-1), bot = new Int32Array(w), cnt = new Int32Array(w);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (d[(y * w + x) * 4 + 3] > 40) { if (top[x] < 0) top[x] = y; bot[x] = y; cnt[x]++; }
+    let maxC = 0; for (let x = 0; x < w; x++) maxC = Math.max(maxC, cnt[x]);
+    // 真ん中から外へ見て、服の縦の長さがガクッと短くなるところ＝袖のつけ根
+    const find = dir => {
+      for (let x = Math.round(w / 2); x > 1 && x < w - 2; x += dir) {
+        if (cnt[x] < maxC * 0.6 && cnt[x + dir] < maxC * 0.6 && cnt[x + 2 * dir] < maxC * 0.6) return x;
+      }
+      return null;
+    };
+    const sleeve = (cut, dir) => {
+      if (cut == null) return null;
+      let sx = 0, sy = 0, n = 0;
+      for (let x = cut; x >= 0 && x < w; x += dir) {
+        if (top[x] < 0) continue;
+        sx += x * cnt[x]; sy += (top[x] + bot[x]) / 2 * cnt[x]; n += cnt[x];
+      }
+      if (!n) return null;
+      const dx = Math.abs(sx / n - cut);
+      if (dx < w * 0.04) return null; // 袖がほとんど出ていない
+      const py = (top[cut] + bot[cut]) / 2;
+      return Math.atan2(sy / n - py, dx) * 180 / Math.PI;
+    };
+    const l = find(-1), r = find(1);
+    let left = 0, right = w - 1;
+    for (; left < w && top[left] < 0; left++);
+    for (; right > 0 && top[right] < 0; right--);
+    const tl = l ?? left, tr = r ?? right;
+    res = {
+      torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
+      armL: sleeve(l, -1), armR: sleeve(r, 1)
+    };
+  } catch (err) { console.warn("シールの形を調べられへんかった", err); }
+  shapeCache[key] = res;
+  return res;
+}
+
+// 袖の向きから、マネキンの腕を何度開くか
+// （人形の腕はもともと少し外を向いているので、そのぶんを引く）
+const ARM_NATURAL = 80;
+function armAngle(sleeveDeg) {
+  if (sleeveDeg == null) return 0;
+  const a = ARM_NATURAL - sleeveDeg;
+  return a < 8 ? 0 : Math.min(70, a);
+}
+// いちばん外に着ている服（アウター＞トップス・ワンピース）の袖に腕を合わせる
+function boardPose(items = board.items) {
+  for (const cat of ["outer", "tops", "onepiece"]) {
+    const it = items[cat];
+    if (it && it.shape) return { l: armAngle(it.shape.armL), r: armAngle(it.shape.armR) };
+  }
+  return null;
+}
+
+
+
 const board = {
   doll: { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100 },
   items: {},      // 種類 → { cloth, x, y, w, rot }（x,y＝シールの真ん中、w＝幅）
@@ -2077,13 +2235,14 @@ function dollImage(file, onReady, onFail) {
 
 // 人形を描く（台紙・マネキン作り画面・プロフィールのどれでも使う）
 // container の中の svg.doll（線の人形）と canvas.doll-canvas（絵の人形）を使い分ける
-function drawDollInto(container, doll, onFail) {
+// pose：{ l, r } 腕を何度開くか（服の袖に合わせる）。なければ腕は下ろしたまま
+function drawDollInto(container, doll, onFail, pose) {
   const svg = container.querySelector("svg.doll");
   const cv = container.querySelector("canvas.doll-canvas");
   const art = dollArt(doll);
   if (art) {
-    const img = dollImage(art.file, () => drawDollInto(container, doll, onFail),
-      () => { dollImgFailed[doll.style] = true; drawDollInto(container, doll, onFail); if (onFail) onFail(); });
+    const img = dollImage(art.file, () => drawDollInto(container, doll, onFail, pose),
+      () => { dollImgFailed[doll.style] = true; drawDollInto(container, doll, onFail, pose); if (onFail) onFail(); });
     svg.innerHTML = "";
     if (!img) { cv.hidden = true; return; } // 読み込み中
     const m = art.m, f = (doll.body || 100) / 100;
@@ -2094,10 +2253,25 @@ function drawDollInto(container, doll, onFail) {
     const ctx = cv.getContext("2d");
     ctx.clearRect(0, 0, cw, ch);
     const start = m.neck, end = m.shoulderY + 20;
+    const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
+    // 腕を開くときは、腕を抜いた体の絵を描いてから、腕を回して重ねる
+    const parts = pose && (pose.l || pose.r) ? dollParts(art.file, img, m) : null;
+    const bodySrc = parts ? parts.body : img;
     for (let y = 0; y < ch; y += 2) {
-      const s = y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
-      const dw = m.w * s;
-      ctx.drawImage(img, 0, y, m.w, 2, (cw - dw) / 2, y, dw, 2);
+      const dw = m.w * scaleAt(y);
+      ctx.drawImage(bodySrc, 0, y, m.w, 2, (cw - dw) / 2, y, dw, 2);
+    }
+    if (parts) {
+      parts.arms.forEach(a => {
+        const deg = a.dir < 0 ? pose.l : pose.r;
+        // 体型で横に広げたぶん、腕の位置もずらす
+        const px = cw / 2 + (a.px - m.w / 2) * scaleAt(a.py);
+        ctx.save();
+        ctx.translate(px, a.py);
+        ctx.rotate(-a.dir * deg * Math.PI / 180); // 左腕は時計回り、右腕は反時計回りで外へ
+        ctx.drawImage(a.img, -a.px, -a.py);
+        ctx.restore();
+      });
     }
     const k = 380 / (m.bottom - m.top);
     cv.style.left = ((150 - cw * k / 2) / BOARD_W * 100) + "%";
@@ -2124,8 +2298,11 @@ function drawDollInto(container, doll, onFail) {
     <path class="body" d="${torso}"/>
     <circle class="body" cx="${c}" cy="46" r="26"/>`;
 }
+let lastPoseKey = "";
 function drawDoll() {
-  drawDollInto(document.getElementById("board"), board.doll, () => refitAll());
+  const pose = boardPose();
+  lastPoseKey = JSON.stringify(pose);
+  drawDollInto(document.getElementById("board"), board.doll, () => refitAll(), pose);
 }
 
 // ---------- 種類ごとに、人形のどこに・どの大きさで貼るか ----------
@@ -2182,8 +2359,22 @@ async function placeCloth(cloth) {
   let w = Math.min(box.w, box.h / r); // 箱に収まる幅
   // 縦長のシール（長いパンツなど）は、幅ではなく長さに合わせる
   if (box.byLength && r > box.byLength) w = Math.min(box.h / r, box.maxW);
+  let x = box.cx, rot = Math.random() * 6 - 3, shape = null;
+  // トップス・アウター・ワンピース：袖を除いた「体の部分」の幅をマネキンの肩幅に合わせる
+  const art = dollArt();
+  if (art && cloth.isCut && (cat === "tops" || cat === "outer" || cat === "onepiece")) {
+    shape = await analyzeTop(cloth);
+    if (shape && shape.torso > 0.2 && shape.torso < 0.85) {
+      const g = artGeom(art);
+      const torsoW = g.shoulderW * (cat === "outer" ? 1.22 : 1.12);
+      const maxH = (g.footY - g.shoulderY) * (cat === "tops" ? 0.75 : 0.95);
+      w = Math.min(torsoW / shape.torso, maxH / r);
+      x = box.cx + (0.5 - shape.center) * w; // 体の真ん中をマネキンの真ん中に
+      rot = 0; // 腕の角度と合わせるので、傾けない
+    }
+  }
   const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
-  board.items[cat] = { cloth, ratio: r, x: box.cx, y: box.top + (w * r) / 2, w, rot: (Math.random() * 6 - 3), z: keepZ ?? (Z[cat] || 3) * 10 };
+  board.items[cat] = { cloth, ratio: r, x, y: box.top + (w * r) / 2, w, rot, z: keepZ ?? (Z[cat] || 3) * 10, shape };
   board.selected = cat;
   renderBoard(cat);
   try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
@@ -2197,6 +2388,7 @@ function peel(cat) {
 // ---------- 台紙を描く ----------
 function renderBoard(petaCat) {
   const stage = document.getElementById("board");
+  if (JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
   stage.querySelectorAll(".placed").forEach(e => e.remove());
   Object.entries(board.items).forEach(([cat, it]) => {
     const img = new Image();
@@ -2227,6 +2419,7 @@ function renderBoard(petaCat) {
   }
   document.getElementById("boardHint").hidden = Object.keys(board.items).length > 0;
   document.getElementById("selTools").hidden = !board.selected;
+  renderLayerRow();
   renderBoardDrawer();
 }
 
@@ -2297,10 +2490,17 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
   if (act === "right") it.rot += 5;
-  // 重なり順：ほかのシールより1つ上／1つ下にする
-  const others = Object.entries(board.items).filter(([k]) => k !== cat).map(([, v]) => v.z);
-  if (act === "front" && others.length) it.z = Math.max(...others) + 1;
-  if (act === "back"  && others.length) it.z = Math.min(...others) - 1;
+  // 位置と大きさだけ、マネキンに合わせ直す（重なり順はそのまま）
+  if (act === "fit") return placeCloth(it.cloth);
+  // 重なり順：となりのシールと1つだけ入れかえる
+  const order = Object.entries(board.items).sort((a, b) => a[1].z - b[1].z); // 奥 → 手前
+  const i = order.findIndex(([k]) => k === cat);
+  const j = act === "front" ? i + 1 : act === "back" ? i - 1 : -1;
+  if (j >= 0 && j < order.length && (act === "front" || act === "back")) {
+    const other = order[j][1];
+    if (other.z === it.z) it.z += act === "front" ? 1 : -1;
+    else [it.z, other.z] = [other.z, it.z];
+  }
   renderBoard();
 }));
 
@@ -2603,6 +2803,7 @@ document.getElementById("boardSave").addEventListener("click", async e => {
   try {
     const layout = {
       doll: { ...board.doll },
+      pose: boardPose(),
       items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z }))
     };
     const { data: c, error } = await db.from("coordes").insert({
@@ -2679,7 +2880,7 @@ async function fetchCoordes(tab) {
 function renderCoordeInto(stage, entry) {
   const c = entry.coorde, layout = c.layout || {};
   stage.innerHTML = '<svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg><canvas class="doll-canvas" hidden></canvas>';
-  drawDollInto(stage, cleanDoll(layout.doll));
+  drawDollInto(stage, cleanDoll(layout.doll), null, layout.pose || null);
   (layout.items || []).forEach(it => {
     const cloth = entry.clothMap[it.clothId];
     if (!cloth || !cloth.photo) return; // 服が削除されていたら飛ばす
@@ -2804,6 +3005,27 @@ document.getElementById("coordeYes").addEventListener("click", async () => {
   document.getElementById("coordeSheet").classList.remove("open");
   loadMagazine();
 });
+
+// ==============================
+// 台紙：重なり順（手前→奥）の並び。下に隠れたシールもここから選べる
+// ==============================
+function renderLayerRow() {
+  const row = document.getElementById("layerRow");
+  const list = Object.entries(board.items).sort((a, b) => b[1].z - a[1].z);
+  row.hidden = list.length < 2;
+  const strip = document.getElementById("layerStrip");
+  strip.innerHTML = "";
+  list.forEach(([cat, it], i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cat === board.selected ? "on" : "";
+    b.setAttribute("aria-label", (it.cloth.type || "") + "を選ぶ（手前から" + (i + 1) + "番目）");
+    b.innerHTML = '<img alt=""><span>' + (i + 1) + "</span>";
+    b.firstChild.src = it.cloth.photo;
+    b.addEventListener("click", () => { board.selected = cat; renderBoard(); });
+    strip.appendChild(b);
+  });
+}
 
 // ---------- 使い方ガイド ----------
 document.getElementById("helpBtn").addEventListener("click", () => document.getElementById("helpSheet").classList.add("open"));
