@@ -2594,6 +2594,7 @@ async function placeCloth(cloth) {
     }
   }
   const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
+  if (cat === "bottoms" && cloth.isRaw) shape = await analyzeBottoms(cloth);
   const keepOpen = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].open : null;
   board.items[cat] = { cloth, ratio: r, x, y: box.top + (w * r) / 2, w, rot, z: keepZ ?? (Z[cat] || 3) * 10, shape,
     open: cat === "outer" && !!shape && (keepOpen ?? true) }; // アウターは最初「前を開けた」状態
@@ -2684,6 +2685,43 @@ function renderBoard(petaCat) {
 //   ウエストのちょっと上だけ少しふくらませて、ブラウジング（ちょっとたるませた感じ）を出す
 // ・袖は「体の部分」と分かれていればそのまま（腕と一緒にたれている）
 // ==============================
+// マネキンの胴の半分の幅（腕を除く）：台紙の高さ boardY のところ。インですぼめても肌が見えないように使う
+function dollTorsoHalf(boardY, doll = board.doll) {
+  const art = dollArt(doll);
+  const img = art && dollImgCache[art.file];
+  if (!img || !img.complete || !img.naturalWidth) return 0;
+  const parts = dollParts(art.file, img, art.m);
+  if (!parts) return 0;
+  const fr = dollFrame(art, doll), m = art.m;
+  // 台紙の高さ → 絵の行（Y は上から増えていくので、順に探す）
+  let row = m.top;
+  while (row < m.h - 1 && fr.BY(row) < boardY) row++;
+  if (!parts.bodyData) parts.bodyData = parts.body.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, m.w, m.h).data;
+  const A = x => parts.bodyData[(row * m.w + x) * 4 + 3] > 60;
+  let a = Math.round(m.w / 2), b = a;
+  if (!A(a)) return 0;
+  while (a > 0 && A(a - 1)) a--;
+  while (b < m.w - 1 && A(b + 1)) b++;
+  return (b - a) / 2 * fr.k * fr.scaleAt(row);
+}
+// ボトムスのウエストの幅：シールの上から4%の行で、服がある左右の端
+const waistCache = {};
+async function analyzeBottoms(cloth) {
+  const key = cloth.id + "|" + cloth.path;
+  if (key in waistCache) return waistCache[key];
+  let res = null;
+  try {
+    const src = scaleMax(await blobToCanvas(await (await fetch(cloth.photo)).blob()), 300);
+    const { width: w, height: h } = src;
+    const d = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const y = Math.round(h * 0.04);
+    let a = -1, b = -1;
+    for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { if (a < 0) a = x; b = x; }
+    if (a >= 0) res = { waist: [a / w, b / w] };
+  } catch (err) { console.warn("ボトムスの形を調べられへんかった", err); }
+  waistCache[key] = res;
+  return res;
+}
 // 台紙の上の位置から、インの形を決める数字（シールの割合で持つので、雑誌でも同じ形にできる）
 function tuckParams(it, bottoms, doll = board.doll) {
   const art = dollArt(doll);
@@ -2694,10 +2732,26 @@ function tuckParams(it, bottoms, doll = board.doll) {
   const waistY = bottoms.y - bh / 2 + 5;                 // ボトムスのウエストの線（白フチのぶん少し下）
   const yw = (waistY - top) / h;                          // シールの上から何割のところがウエストか
   if (yw <= 0.25 || yw >= 1.05) return null;              // ウエストがシールの外なら、インの形は作らない
+  // すぼめる先：ボトムスのウエストの幅（わからなければマネキンの腰よりひとまわり細く）
+  // ただしマネキンの体より細くはしない（肌が見えないように）
+  let half = g.hipW * 0.4, center = 150;
+  if (bottoms.shape && bottoms.shape.waist) {
+    const bl = bottoms.x - bottoms.w / 2 + bottoms.shape.waist[0] * bottoms.w;
+    const br = bottoms.x - bottoms.w / 2 + bottoms.shape.waist[1] * bottoms.w;
+    half = (br - bl) / 2; center = (bl + br) / 2;
+  }
+  half = Math.max(half, g.hipW * 0.36, dollTorsoHalf(waistY) * 1.06);
+  // すぼめる途中の高さでも、マネキンの胴より細くしない（3か所で測る）
+  const y0 = Math.max(0.3, yw - 0.22);
+  const mins = [0, 0.5, 1].map(t => {
+    const fy = y0 + (yw - y0) * t;
+    return Math.round(dollTorsoHalf(top + fy * h) * 1.06 / it.w * 1000) / 1000;
+  });
   return {
+    mins,
     yw: Math.round(yw * 1000) / 1000,
-    half: Math.round(g.hipW * 0.38 / it.w * 1000) / 1000, // ウエストでの半分の幅（シールの幅に対する割合。腰よりひとまわり細く）
-    cx: Math.round(((it.shape && it.shape.center) || 0.5) * 1000) / 1000,
+    half: Math.round(half / it.w * 1000) / 1000,                       // ウエストでの半分の幅（シールの幅に対する割合）
+    cx: Math.round((center - (it.x - it.w / 2)) / it.w * 1000) / 1000, // ボトムスのウエストの真ん中（シールの左からの割合）
     // 袖のある範囲：袖口の真ん中の2倍まで（袖が体にくっついて写っていても、袖は切らずに残す）
     sl: it.shape && it.shape.cuffL ? Math.round(Math.min(0.4, it.shape.cuffL.x * 2) * 1000) / 1000 : 0,
     sr: it.shape && it.shape.cuffR ? Math.round(Math.max(0.6, 1 - (1 - it.shape.cuffR.x) * 2) * 1000) / 1000 : 1
@@ -2715,11 +2769,11 @@ async function tuckedPhoto(photo, p) {
   const o = out.getContext("2d");
   const cx = p.cx * w, yw = p.yw * h, y0 = Math.max(h * 0.3, yw - h * 0.22);
   const target = p.half * w;
-  const yEnd = yw + h * 0.06; // ここより下の「体の部分」はボトムスの中に入っているので描かない
+  const yEnd = yw + h * 0.015; // ここより下の「体の部分」はボトムスの中に入っているので描かない
   for (let y = 0; y < h; y++) {
     if (y < y0) { o.drawImage(src, 0, y, w, 1, 0, y, w, 1); continue; }
     // その行の、真ん中を通る塊（＝体の部分）
-    let a = Math.round(cx), b = a;
+    let a = Math.round(Math.min(Math.max(cx, (p.sl || 0) * w + 2), (p.sr ?? 1) * w - 2)), b = a;
     if (!A(a, y)) { o.drawImage(src, 0, y, w, 1, 0, y, w, 1); continue; }
     while (a > 0 && A(a - 1, y)) a--;
     while (b < w - 1 && A(b + 1, y)) b++;
@@ -2736,8 +2790,10 @@ async function tuckedPhoto(photo, p) {
     const ease = t * t * (3 - 2 * t);
     const curL = cx - a, curR = b - cx;
     const bulge = 1 + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.15));
-    const nL = (curL + (Math.min(curL, target) - curL) * ease) * bulge;
-    const nR = (curR + (Math.min(curR, target) - curR) * ease) * bulge;
+    // マネキンの胴より細くしない（肌が見えないように）
+    const mn = p.mins ? (t < 0.5 ? p.mins[0] + (p.mins[1] - p.mins[0]) * t * 2 : p.mins[1] + (p.mins[2] - p.mins[1]) * (t - 0.5) * 2) * w : 0;
+    const nL = Math.max(Math.min(curL, mn), (curL + (Math.min(curL, target) - curL) * ease) * bulge);
+    const nR = Math.max(Math.min(curR, mn), (curR + (Math.min(curR, target) - curR) * ease) * bulge);
     o.drawImage(src, a, y, b - a + 1, 1, cx - nL, y, nL + nR, 1);
   }
   const url = out.toDataURL("image/png");
