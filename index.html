@@ -582,6 +582,7 @@
       <button type="button" data-act="fit">マネキンに合わせる</button>
       <button type="button" data-act="open" id="selOpen" hidden>前を閉じる</button>
       <button type="button" data-act="hem" id="selHem" hidden>すそを出す</button>
+      <button type="button" data-act="tuck" id="selTuck" hidden>インする</button>
       <button type="button" data-act="peel" class="peel">はがす</button>
     </div>
 
@@ -845,6 +846,7 @@
       <li><b>前へ／後ろへ</b>で1つずつ入れかえ、<b>マネキンに合わせる</b>で位置と大きさをやり直し、<b>はがす</b>で外す</li>
       <li>アウターは最初「前を開けた」状態で貼られて、中の服が見えるよ。アウターを選ぶと<b>前を閉じる／開ける</b>を切り替えられる</li>
       <li>アウターの下のトップスは、袖がアウターの中に入ったことにして隠れるよ。トップスを選ぶと<b>すそを出す／しまう</b>を切り替えられる</li>
+      <li>トップスとボトムスを貼ったら、トップスを選んで<b>インする</b>を押すと、すそがボトムスの中に入るよ</li>
       <li>服の上に首が見えるようになってるよ。タートルネックやハイネックは、シール帳でその服をタップ →「首まわり：ハイネック」にすると首がかくれる</li>
       <li><b>マネキンを変える</b>：この台紙だけマネキンを変える</li>
       <li><b>わたしのマネキンに戻す</b>：設定したいつものマネキンにすぐ戻る</li>
@@ -2611,15 +2613,29 @@ function renderBoard(petaCat) {
   if (JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
   stage.querySelectorAll(".placed").forEach(e => e.remove());
   Object.entries(board.items).forEach(([cat, it]) => {
+    // インしているトップスは、すぼめた形の写真を使う（作るのに少し時間がかかるので、できたら描き直す）
+    let photo = it.cloth.photo;
+    if (cat === "tops" && it.tuck && board.items.bottoms) {
+      const p = tuckParams(it, board.items.bottoms);
+      if (p) {
+        const key = JSON.stringify(p);
+        if (it.tuckKey === key && it.tuckSrc) photo = it.tuckSrc;
+        else if (it.tuckBusy !== key) {
+          it.tuckBusy = key;
+          tuckedPhoto(it.cloth.photo, p).then(url => { it.tuckSrc = url; it.tuckKey = key; it.tuckBusy = null; renderBoard(); })
+            .catch(err => { console.warn("インの形を作れへんかった", err); it.tuckBusy = null; });
+        }
+      }
+    }
     const make = half => {
       const img = new Image();
-      img.src = it.cloth.photo;
+      img.src = photo;
       img.alt = it.cloth.type;
       img.className = "placed" + (cat === board.selected ? " selected" : "") + (cat === petaCat ? " peta" : "");
       img.dataset.cat = cat;
       if (half) img.dataset.half = half;
       placeImg(img, it);
-      img.style.zIndex = it.z;
+      img.style.zIndex = shownZ(cat, board.items);
       bindPlaced(img, cat);
       stage.appendChild(img);
       if (it.cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
@@ -2651,10 +2667,89 @@ function renderBoard(petaCat) {
   if (!ob.hidden) ob.textContent = sel.open ? "前を閉じる" : "前を開ける";
   // アウターの下のトップスを選んでいるときだけ「すそを出す／しまう」
   const hb = document.getElementById("selHem");
-  hb.hidden = !(board.selected === "tops" && board.items.outer);
+  hb.hidden = !(board.selected === "tops" && board.items.outer && !(sel && sel.tuck)); // インしているときは出さない
+  const tb = document.getElementById("selTuck");
+  tb.hidden = !(board.selected === "tops" && board.items.bottoms);
+  if (!tb.hidden) tb.textContent = sel.tuck ? "インをやめる" : "インする";
   if (!hb.hidden) hb.textContent = sel.hemOut !== false ? "すそをしまう" : "すそを出す";
   renderLayerRow();
   renderBoardDrawer();
+}
+
+
+// ==============================
+// トップスを「インする」
+// ・ボトムスをトップスより手前に重ねる（すそはウエストの下に隠れるので、まっすぐ切らなくていい）
+// ・トップスの下のほうを、ウエストに向かって少しずつ細くする（すぼめる）
+//   ウエストのちょっと上だけ少しふくらませて、ブラウジング（ちょっとたるませた感じ）を出す
+// ・袖は「体の部分」と分かれていればそのまま（腕と一緒にたれている）
+// ==============================
+// 台紙の上の位置から、インの形を決める数字（シールの割合で持つので、雑誌でも同じ形にできる）
+function tuckParams(it, bottoms, doll = board.doll) {
+  const art = dollArt(doll);
+  if (!art || !bottoms) return null;
+  const g = artGeom(art, doll);
+  const h = it.w * it.ratio, top = it.y - h / 2;
+  const bh = bottoms.w * bottoms.ratio;
+  const waistY = bottoms.y - bh / 2 + 5;                 // ボトムスのウエストの線（白フチのぶん少し下）
+  const yw = (waistY - top) / h;                          // シールの上から何割のところがウエストか
+  if (yw <= 0.25 || yw >= 1.05) return null;              // ウエストがシールの外なら、インの形は作らない
+  return {
+    yw: Math.round(yw * 1000) / 1000,
+    half: Math.round(g.hipW * 0.38 / it.w * 1000) / 1000, // ウエストでの半分の幅（シールの幅に対する割合。腰よりひとまわり細く）
+    cx: Math.round(((it.shape && it.shape.center) || 0.5) * 1000) / 1000,
+    // 袖のある範囲：袖口の真ん中の2倍まで（袖が体にくっついて写っていても、袖は切らずに残す）
+    sl: it.shape && it.shape.cuffL ? Math.round(Math.min(0.4, it.shape.cuffL.x * 2) * 1000) / 1000 : 0,
+    sr: it.shape && it.shape.cuffR ? Math.round(Math.max(0.6, 1 - (1 - it.shape.cuffR.x) * 2) * 1000) / 1000 : 1
+  };
+}
+const tuckCache = {};
+async function tuckedPhoto(photo, p) {
+  const key = photo + "|" + JSON.stringify(p);
+  if (tuckCache[key]) return tuckCache[key];
+  const src = scaleMax(await blobToCanvas(await (await fetch(photo)).blob()), 700);
+  const { width: w, height: h } = src;
+  const sd = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h);
+  const A = (x, y) => sd.data[(y * w + x) * 4 + 3] > 40;
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const o = out.getContext("2d");
+  const cx = p.cx * w, yw = p.yw * h, y0 = Math.max(h * 0.3, yw - h * 0.22);
+  const target = p.half * w;
+  const yEnd = yw + h * 0.06; // ここより下の「体の部分」はボトムスの中に入っているので描かない
+  for (let y = 0; y < h; y++) {
+    if (y < y0) { o.drawImage(src, 0, y, w, 1, 0, y, w, 1); continue; }
+    // その行の、真ん中を通る塊（＝体の部分）
+    let a = Math.round(cx), b = a;
+    if (!A(a, y)) { o.drawImage(src, 0, y, w, 1, 0, y, w, 1); continue; }
+    while (a > 0 && A(a - 1, y)) a--;
+    while (b < w - 1 && A(b + 1, y)) b++;
+    // 袖が体にくっついている行は、袖の範囲を体からはずす（袖はそのまま残す）
+    a = Math.max(a, Math.ceil((p.sl || 0) * w));
+    b = Math.min(b, Math.floor((p.sr ?? 1) * w) - 1);
+    if (b <= a) { o.drawImage(src, 0, y, w, 1, 0, y, w, 1); continue; }
+    // 体の部分の外（袖など）はそのまま描く
+    if (a > 0) o.drawImage(src, 0, y, a, 1, 0, y, a, 1);
+    if (b < w - 1) o.drawImage(src, b + 1, y, w - b - 1, 1, b + 1, y, w - b - 1, 1);
+    if (y > yEnd) continue;
+    // 体の部分を、ウエストに向かってすぼめる（少しだけふくらませてからウエストへ）
+    const t = Math.min(1, (y - y0) / Math.max(1, yw - y0));
+    const ease = t * t * (3 - 2 * t);
+    const curL = cx - a, curR = b - cx;
+    const bulge = 1 + 0.06 * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    const nL = (curL + (Math.min(curL, target) - curL) * ease) * bulge;
+    const nR = (curR + (Math.min(curR, target) - curR) * ease) * bulge;
+    o.drawImage(src, a, y, b - a + 1, 1, cx - nL, y, nL + nR, 1);
+  }
+  const url = out.toDataURL("image/png");
+  tuckCache[key] = url;
+  return url;
+}
+// 表示するときの重なり順：インしているときはボトムスをトップスより手前に
+function shownZ(cat, items) {
+  const it = items[cat];
+  const t = items.tops;
+  if (cat === "bottoms" && t && t.tuck) return Math.max(it.z || 20, (t.z || 30) + 1);
+  return it.z;
 }
 
 // ---------- アウターの前を開ける ----------
@@ -2765,6 +2860,7 @@ function bindPlaced(img, cat) {
     // 指を離したら、服の位置に合わせて腕の角度を合わせ直す
     if (!pts.size && JSON.stringify(boardPose()) !== lastPoseKey) drawDoll();
     if (!pts.size && cat === "outer" && board.items.tops) renderBoard(); // 下の服の切り方を合わせ直す
+    if (!pts.size && (cat === "tops" || cat === "bottoms") && board.items.tops && board.items.tops.tuck) renderBoard(); // インの形を作り直す
   };
   img.addEventListener("pointerup", end);
   img.addEventListener("pointercancel", end);
@@ -2786,6 +2882,7 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   if (act === "peel") return peel(cat);
   if (act === "open") { it.open = !it.open; return renderBoard(); }
   if (act === "hem") { it.hemOut = it.hemOut === false; return renderBoard(); }
+  if (act === "tuck") { it.tuck = !it.tuck; return renderBoard(); }
   if (act === "bigger")  it.w = Math.min(320, it.w * 1.08);
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
@@ -3128,7 +3225,8 @@ document.getElementById("boardSave").addEventListener("click", async e => {
     const layout = {
       doll: { ...board.doll },
       pose: boardPose(),
-      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z,
+      items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: shownZ(cat, board.items),
+        tuck: cat === "tops" && it.tuck ? tuckParams(it, board.items.bottoms) : null, // インの形
         split: it.open && it.shape ? Math.round(it.shape.center * 1000) / 1000 : null, // 前を開けたアウターの真ん中の線
         shift: it.open && it.shape ? Math.round(openShift(it) * 10) / 10 : null,      // そのときに左右へずらした量
         vopen: it.open && it.shape ? true : null,                                       // V字に開いたか
@@ -3246,6 +3344,8 @@ function renderCoordeInto(stage, entry) {
       } else img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
       img.style.zIndex = it.z || 10;
       if (cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
+      // インしたトップスは、すぼめた形の写真に差しかえる
+      if (it.tuck) tuckedPhoto(cloth.photo, it.tuck).then(url => { img.src = url; }).catch(() => {});
       stage.appendChild(img);
     });
   });
