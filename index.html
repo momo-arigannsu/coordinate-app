@@ -718,8 +718,13 @@
     <div class="chips" id="dollBone"></div>
     <div id="artOnly">
       <label class="slider-row">体型 <span style="font-size:11px">細め</span><input type="range" id="dollBody" min="85" max="120" value="100"><span style="font-size:11px">しっかり</span></label>
-      <label class="slider-row">身長 <span style="font-size:11px">低め</span><input type="range" id="dollHeight" min="92" max="108" value="100"><span style="font-size:11px">高め</span></label>
-      <label class="slider-row">脚の長さ <span style="font-size:11px">短め</span><input type="range" id="dollLegs" min="90" max="112" value="100"><span style="font-size:11px">長め</span></label>
+      <label class="slider-row">身長 <input type="number" id="dollCm" inputmode="numeric" min="130" max="200" placeholder="158" style="flex:0 0 96px;width:96px;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px"> cm</label>
+      <p class="tips-note" style="margin:0 2px 6px">身長に合わせて、脚の長さなどは平均的な比率で自動で決まるよ。数字は自分にしか見えない場所に保存されるよ</p>
+      <details class="help" style="margin-top:6px">
+        <summary>細かく調整する</summary>
+        <label class="slider-row">脚の長さ <span style="font-size:11px">短め</span><input type="range" id="dollLegs" min="90" max="112" value="100"><span style="font-size:11px">長め</span></label>
+        <p class="tips-note" style="margin:0 0 10px">真ん中が、身長から決めた平均の長さ</p>
+      </details>
     </div>
     <div id="svgOnly">
       <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
@@ -2296,14 +2301,22 @@ function dollArt(doll = board.doll) {
 // 「ふつう」を本物の人に近い比率にする：脚（股〜足首）は肩幅の1.65倍、胴（肩〜股）は肩幅の1.42倍
 // そこから「身長」「脚の長さ」で、その人に合わせて少しだけ変えられる
 // ==============================
+// 身長（cm）から、肩幅に対する「胴」と「脚」の長さの比率を出す（平均的な体の比率）
+// ・脚（股〜足首）は身長の約40%、胴（肩〜股）は約34.5%
+// ・肩幅は身長ほどは変わらないので、身長の平方根で少しだけ変える
+// cm そのものは保存しないで、この比率だけをマネキンの設定に入れる（ほかの人に身長が見えないように）
+function propFromCm(cm, type = "ladies") {
+  const sw = type === "mens" ? 44 * Math.sqrt(cm / 171) : 39 * Math.sqrt(cm / 158);
+  return { t: Math.round(0.345 * cm / sw * 100) / 100, l: Math.round(0.40 * cm / sw * 100) / 100 };
+}
 function dollFrame(art, doll = board.doll) {
   const m = art.m;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const f = (doll.body || 100) / 100, hF = (doll.height || 100) / 100, lF = (doll.legs || 100) / 100;
+  const f = (doll.body || 100) / 100, lF = (doll.legs || 100) / 100;
   const ankle = m.ankle || (m.bottom - (m.bottom - m.crotchY) * 0.07);
-  const legBase = clamp(1.65 * m.shoulderW / (ankle - m.crotchY), 0.6, 1.05);
-  const torsoBase = clamp(1.42 * m.shoulderW / (m.crotchY - m.shoulderY), 0.8, 1.05);
-  const ts = torsoBase * hF, ls = legBase * hF * lF;
+  const prop = doll.prop || { t: 1.42, l: 1.65 }; // 身長が未設定なら158cmくらいの比率
+  const ts = clamp(prop.t * m.shoulderW / (m.crotchY - m.shoulderY), 0.75, 1.1);
+  const ls = clamp(prop.l * lF * m.shoulderW / (ankle - m.crotchY), 0.55, 1.1);
   const yC = m.shoulderY + (m.crotchY - m.shoulderY) * ts; // 新しい股の高さ
   const yA = yC + (ankle - m.crotchY) * ls;                 // 新しい足首の高さ
   // 元の絵の高さ y → 新しい高さ
@@ -2671,7 +2684,7 @@ async function refitAll() {
 // ==============================
 // わたしの設定（アカウントに保存）：わたしのマネキン・シールの白フチの太さ
 // ==============================
-const DEFAULT_DOLL = { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100, height: 100, legs: 100 };
+const DEFAULT_DOLL = { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100, legs: 100, prop: null };
 let mySettings = { doll: { ...DEFAULT_DOLL }, fuchi: "normal" };
 let settingsColumnMissing = false; // SQL（settings列）がまだのとき
 
@@ -2680,6 +2693,8 @@ function cleanDoll(d) {
   if (!DOLL_ART[doll.style]) doll.style = DEFAULT_DOLL.style;
   if (!BONES[doll.bone]) doll.bone = DEFAULT_DOLL.bone;
   if (!BODY_TYPES[doll.type]) doll.type = DEFAULT_DOLL.type;
+  delete doll.height; // 前のお試し版の「身長スライダー」の値は使わない
+  if (doll.prop && !(doll.prop.t > 0 && doll.prop.l > 0)) doll.prop = null;
   return doll;
 }
 async function saveSettings() {
@@ -2729,6 +2744,7 @@ const dollEd = { mode: "profile", doll: { ...DEFAULT_DOLL } };
 function openDollEditor(mode) {
   dollEd.mode = mode;
   dollEd.doll = { ...(mode === "board" ? board.doll : mySettings.doll) };
+  dollEd.cm = myHeightCm; // 身長は自分の設定から（台紙だけ変えるときも最初は自分の身長）
   document.getElementById("dollEdCancel").hidden = mode === "setup";
   document.getElementById("dollEdTitle").textContent = mode === "board" ? "この台紙のマネキン" : "わたしのマネキン";
   document.getElementById("dollEdIntro").hidden = mode !== "setup";
@@ -2742,6 +2758,7 @@ function closeDollEditor() { document.getElementById("dollEditor").hidden = true
 
 function setupDollSettings() {
   const d = dollEd.doll;
+  if (dollEd.cm) d.prop = propFromCm(dollEd.cm, d.type); // 体のかたち（レディース/メンズ）を変えたら比率も計算し直す
   const pick = (boxId, options, key) => {
     const box = document.getElementById(boxId);
     box.innerHTML = "";
@@ -2766,12 +2783,19 @@ function setupDollSettings() {
   document.getElementById("artOnly").hidden = !hasArt;
   document.getElementById("dollArm").value = d.arm;
   document.getElementById("dollBody").value = d.body || 100;
-  document.getElementById("dollHeight").value = d.height || 100;
   document.getElementById("dollLegs").value = d.legs || 100;
+  document.getElementById("dollCm").value = dollEd.cm || "";
   document.getElementById("dollShoulder").value = d.shoulder;
   drawDollInto(document.getElementById("dollEdStage"), d, setupDollSettings);
 }
-const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body", dollHeight: "height", dollLegs: "legs" };
+const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body", dollLegs: "legs" };
+// 身長（cm）を入れたら、平均的な比率をマネキンに反映する
+document.getElementById("dollCm").addEventListener("input", e => {
+  const cm = Number(e.target.value);
+  dollEd.cm = cm >= 130 && cm <= 200 ? cm : null;
+  dollEd.doll.prop = dollEd.cm ? propFromCm(dollEd.cm, dollEd.doll.type) : null;
+  drawDollInto(document.getElementById("dollEdStage"), dollEd.doll);
+});
 Object.entries(SLIDER_KEYS).forEach(([id, key]) => {
   // 動かしてる間ずっと、上のマネキンが変わる
   document.getElementById(id).addEventListener("input", e => {
@@ -2787,6 +2811,12 @@ document.getElementById("dollEdOk").addEventListener("click", async () => {
   if (saveMine) {
     mySettings.doll = { ...d };
     msg.textContent = "保存中…";
+    // 身長の数字は、ほかの人から見えない profile_private に保存する
+    if (dollEd.cm !== myHeightCm) {
+      const { error: eh } = await db.from("profile_private").update({ height_cm: dollEd.cm }).eq("id", currentUser.id);
+      if (eh) console.warn("身長を保存できへんかった（SQLがまだかも）", eh);
+      else myHeightCm = dollEd.cm;
+    }
     const { error } = await saveSettings();
     if (error) {
       console.warn(error);
@@ -2877,7 +2907,12 @@ function setupProfileOptions() {
 }
 
 // ログインしたときに設定を読み込む。マネキンがまだなければマネキン作り画面を出す
+let myHeightCm = null; // 身長（cm）。本人しか見られない場所に保存
 async function loadMySettings(profile, session) {
+  try {
+    const { data: pv, error: pe } = await db.from("profile_private").select("height_cm").eq("id", currentUser.id).single();
+    if (!pe && pv) myHeightCm = pv.height_cm || null;
+  } catch (e) {}
   let settings = profile && profile.settings;
   if (profile && !("settings" in profile)) settingsColumnMissing = true;
   settings = settings || {};
