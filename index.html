@@ -2161,15 +2161,27 @@ async function analyzeTop(cloth) {
     for (; left < w && top[left] < 0; left++);
     for (; right > 0 && top[right] < 0; right--);
     const tl = l ?? left, tr = r ?? right;
-    // 袖口：いちばん外側の列から少し内側までの帯で、いちばん下の点（手が出てくるところ）
+    // 袖口のまん中（手が出てくるところ）
+    // いちばん外側の帯で袖のいちばん下の高さを見つけて、その少し上の行で
+    // 外側から続く服の幅（＝袖口の幅）の真ん中を取る。左右それぞれ別々に調べる
+    const alpha = (x, y) => d[(y * w + x) * 4 + 3] > 40;
     const cuff = (edge, dir) => {
       const band = Math.max(3, Math.round(w * 0.07));
-      let by = -1, bx = edge;
+      let by = -1;
       for (let k = 0; k < band; k++) {
         const x = edge - dir * k;
-        if (x >= 0 && x < w && top[x] >= 0 && bot[x] > by) { by = bot[x]; bx = x; }
+        if (x >= 0 && x < w && top[x] >= 0 && bot[x] > by) by = bot[x];
       }
-      return by < 0 ? null : { x: (edge - dir * band / 2) / w, y: by / h };
+      if (by < 0) return null;
+      const y = Math.max(0, by - Math.round(h * 0.04));
+      // その行で、外側からいちばん最初に服がある所
+      let x0 = edge;
+      while (x0 >= 0 && x0 < w && !alpha(x0, y)) x0 -= dir;
+      if (x0 < 0 || x0 >= w) return { x: edge / w, y: by / h };
+      // そこから内側へ、服が続くところまで（体とくっついていたら袖口の幅は最大22%まで）
+      let x1 = x0, lim = Math.round(w * 0.22);
+      while (x1 - dir >= 0 && x1 - dir < w && alpha(x1 - dir, y) && Math.abs(x1 - x0) < lim) x1 -= dir;
+      return { x: (x0 + x1) / 2 / w, y: by / h };
     };
     res = {
       torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
