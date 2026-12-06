@@ -2270,7 +2270,6 @@ function poseFor(it, doll = board.doll) {
   if (!art || !img || !img.complete || !img.naturalWidth || !it.shape) return null;
   const parts = dollParts(art.file, img, art.m);
   if (!parts) return null;
-  if (!it.shape.sleeves) return { l: 0, r: 0 }; // 袖なしの服は腕を下ろしたまま
   const fr = dollFrame(art, doll), k = fr.k;
   const h = it.w * it.ratio;
   const out = {};
@@ -2287,6 +2286,8 @@ function poseFor(it, doll = board.doll) {
     const oy = (cuff.y - 0.5) * h;
     if (it.open) ox += (a.dir < 0 ? -1 : 1) * openShift(it); // 前を開けたぶん左右に広がる
     const cX = it.x + ox * Math.cos(t) - oy * Math.sin(t), cY = it.y + ox * Math.sin(t) + oy * Math.cos(t);
+    // いちばん外側の下の点が、手の先よりかなり下なら、それは袖口じゃなくてワンピースのすそ → 腕は下ろしたまま
+    if (cY > hY + Math.hypot(hX - pX, hY - pY) * 0.2) { out[key] = 0; return; }
     let d = (Math.atan2(cY - pY, cX - pX) - Math.atan2(hY - pY, hX - pX)) * 180 / Math.PI;
     if (d > 180) d -= 360; if (d < -180) d += 360;
     // 左腕は時計回り（＋）で外へ、右腕は反時計回りで外へ
