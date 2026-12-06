@@ -436,6 +436,12 @@
   .layer-strip button.on { border: 2px solid var(--accent); background: var(--accent-bg); }
   .layer-strip img { width: 100%; height: 100%; object-fit: contain; }
   .layer-strip span { position: absolute; top: -6px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+
+  /* スマホで長押ししたときに、文字が選ばれたり画像のメニューが出たりしないように */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  img { -webkit-touch-callout: none; -webkit-user-drag: none; }
+  /* 入力するところだけは、今までどおり選んだりコピーしたりできる */
+  input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 </style>
 </head>
 <body class="loading">
@@ -2212,7 +2218,10 @@ function poseFor(it, doll = board.doll) {
     // 台紙の上の位置にそろえる
     const pX = 150 + (a.px - m.w / 2) * scaleAt(a.py) * k, pY = 10 + (a.py - m.top) * k;
     const hX = pX + (a.hx - a.px) * k, hY = pY + (a.hy - a.py) * k;
-    const cX = it.x - it.w / 2 + cuff.x * it.w, cY = it.y - h / 2 + cuff.y * h;
+    // シールの真ん中を中心に、回した角度ぶん袖口の位置も回す
+    const t = (it.rot || 0) * Math.PI / 180;
+    const ox = (cuff.x - 0.5) * it.w, oy = (cuff.y - 0.5) * h;
+    const cX = it.x + ox * Math.cos(t) - oy * Math.sin(t), cY = it.y + ox * Math.sin(t) + oy * Math.cos(t);
     let d = (Math.atan2(cY - pY, cX - pX) - Math.atan2(hY - pY, hX - pX)) * 180 / Math.PI;
     if (d > 180) d -= 360; if (d < -180) d += 360;
     // 左腕は時計回り（＋）で外へ、右腕は反時計回りで外へ
@@ -2360,6 +2369,7 @@ function drawDollInto(container, doll, onFail, pose) {
     <circle class="body" cx="${c}" cy="46" r="26"/>`;
 }
 let lastPoseKey = "";
+document.getElementById("board").addEventListener("contextmenu", e => e.preventDefault());
 function drawDoll() {
   lastPoseKey = JSON.stringify(boardPose());
   drawDollInto(document.getElementById("board"), board.doll, () => refitAll(), () => boardPose());
