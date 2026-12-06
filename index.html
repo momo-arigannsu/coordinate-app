@@ -2674,7 +2674,7 @@ function innerClip(it, doll, outer) {
   const px = X => ((X - left) / it.w * 100).toFixed(2) + "%";
   const py = Y => ((Y - top) / h * 100).toFixed(2) + "%";
   const halfS = g.shoulderW * 0.55; // アウターのすそより上：肩幅まで（袖はアウターの中）
-  const halfH = g.hipW * 0.68;      // すそを出すとき：腰より少し広め（肌や下着が見えないように）
+  const halfH = g.hipW * 0.5;       // すそを出すとき：腰の幅まで（平置きで横にある袖口を見せない）
   // アウターの体のすその高さ（ここより下は、すそを「しまう」なら見せない）
   let cut = top + h * 1.3;
   if (outer) {
