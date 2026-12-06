@@ -2283,8 +2283,15 @@ function poseFor(it, doll = board.doll) {
     // シールの真ん中を中心に、回した角度ぶん袖口の位置も回す
     const t = (it.rot || 0) * Math.PI / 180;
     let ox = (cuff.x - 0.5) * it.w;
-    const oy = (cuff.y - 0.5) * h;
-    if (it.open) ox += (a.dir < 0 ? -1 : 1) * openShift(it); // 前を開けたぶん左右に広がる
+    let oy = (cuff.y - 0.5) * h;
+    if (it.open && it.shape) {
+      // 前を開けたアウター：えりの真ん中を軸にV字に傾けて、左右に少しずらしたぶん袖口も動く
+      const px0 = (it.shape.center - 0.5) * it.w, py0 = -h / 2;
+      const ta = (a.dir < 0 ? OPEN_ANGLE : -OPEN_ANGLE) * Math.PI / 180;
+      const dx = ox - px0, dy = oy - py0;
+      ox = px0 + dx * Math.cos(ta) - dy * Math.sin(ta) + (a.dir < 0 ? -1 : 1) * openShift(it);
+      oy = py0 + dx * Math.sin(ta) + dy * Math.cos(ta);
+    }
     const cX = it.x + ox * Math.cos(t) - oy * Math.sin(t), cY = it.y + ox * Math.sin(t) + oy * Math.cos(t);
     // いちばん外側の下の点が、手の先よりかなり下なら、それは袖口じゃなくてワンピースのすそ → 腕は下ろしたまま
     if (cY > hY + Math.hypot(hX - pX, hY - pY) * 0.2) { out[key] = 0; return; }
@@ -2632,22 +2639,42 @@ function renderBoard(petaCat) {
 // ---------- アウターの前を開ける ----------
 // 体の真ん中の線で左右に分けて、少しずつ外へずらす（すき間から中の服が見える）
 const OPEN_GAP = 0.07; // 片側でずらす量（シールの幅に対する割合。古い保存データ用）
-// 片側でずらす量：袖を除いた「体の部分」の幅の13%（袖が広がっていてもずらしすぎない）
-function openShift(it) { return it.w * ((it.shape && it.shape.torso) || 0.6) * 0.13; }
+// 片側でずらす量：袖を除いた「体の部分」の幅の5%。上（えり）はほぼ閉じて、
+// 下にいくほど開く「V字」にするので、ずらすのは少しだけ
+function openShift(it) { return it.w * ((it.shape && it.shape.torso) || 0.6) * 0.05; }
+const OPEN_ANGLE = 5; // 左右の前身頃を、えりの真ん中を軸に外へ傾ける角度
+// アウターの下に着ているトップスは、袖を見せずに体の幅だけ見せる
+// （台紙の上で、マネキンの肩幅より外を切る）
+function innerClip(it, doll) {
+  const art = dollArt(doll);
+  if (!art) return "";
+  const g = artGeom(art, doll);
+  const half = g.shoulderW * 0.55;
+  const l = Math.max(0, (150 - half) - (it.x - it.w / 2)) / it.w * 100;
+  const r = Math.max(0, (it.x + it.w / 2) - (150 + half)) / it.w * 100;
+  return `inset(-30% ${r}% -30% ${l}%)`;
+}
 function placeImg(img, it) {
   const h = it.w * it.ratio;
   let left = it.x - it.w / 2;
   const c = it.open && it.shape ? it.shape.center : null;
+  let tilt = 0;
+  img.style.transformOrigin = "";
   if (c != null && img.dataset.half) {
-    left += (img.dataset.half === "L" ? -1 : 1) * openShift(it);
-    img.style.clipPath = img.dataset.half === "L"
-      ? `inset(-30% ${(1 - c) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${c * 100}%)`;
+    const L = img.dataset.half === "L";
+    left += (L ? -1 : 1) * openShift(it);
+    img.style.clipPath = L ? `inset(-30% ${(1 - c) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${c * 100}%)`;
+    // えりの真ん中を軸に、左は時計回り・右は反時計回りに少し傾けて「V字」に開く
+    tilt = L ? OPEN_ANGLE : -OPEN_ANGLE;
+    img.style.transformOrigin = `${c * 100}% 0%`;
+  } else if (img.dataset.cat === "tops" && board.items.outer) {
+    img.style.clipPath = innerClip(it, board.doll); // アウターの下は袖を見せない
   } else img.style.clipPath = "";
   img.style.left = (left / BOARD_W * 100) + "%";
   img.style.top = ((it.y - h / 2) / BOARD_H * 100) + "%";
   img.style.width = (it.w / BOARD_W * 100) + "%";
   img.style.height = (h / BOARD_H * 100) + "%";
-  img.style.transform = `rotate(${it.rot}deg)`;
+  img.style.transform = `rotate(${it.rot + tilt}deg)`;
 }
 // 首の重ね絵は、いちばん上に着ている服より1つ上に置く
 function placeNeckLayer(stage, items) {
@@ -3063,7 +3090,8 @@ document.getElementById("boardSave").addEventListener("click", async e => {
       pose: boardPose(),
       items: entries.map(([cat, it]) => ({ clothId: it.cloth.id, slot: cat, x: Math.round(it.x * 10) / 10, y: Math.round(it.y * 10) / 10, w: Math.round(it.w * 10) / 10, rot: Math.round(it.rot * 10) / 10, z: it.z,
         split: it.open && it.shape ? Math.round(it.shape.center * 1000) / 1000 : null, // 前を開けたアウターの真ん中の線
-        shift: it.open && it.shape ? Math.round(openShift(it) * 10) / 10 : null }))     // そのときに左右へずらした量
+        shift: it.open && it.shape ? Math.round(openShift(it) * 10) / 10 : null,      // そのときに左右へずらした量
+        vopen: it.open && it.shape ? true : null }))                                    // V字に開いたか
     };
     const { data: c, error } = await db.from("coordes").insert({
       visibility: board.vis,
@@ -3144,6 +3172,7 @@ function renderCoordeInto(stage, entry) {
   const doll = cleanDoll(layout.doll);
   if (!layout.doll || !("legs" in layout.doll)) doll.legacy = true;
   drawDollInto(stage, doll, null, layout.pose || null);
+  const hasOuter = (layout.items || []).some(it => it.slot === "outer");
   (layout.items || []).forEach(it => {
     const cloth = entry.clothMap[it.clothId];
     if (!cloth || !cloth.photo) return; // 服が削除されていたら飛ばす
@@ -3154,15 +3183,26 @@ function renderCoordeInto(stage, entry) {
       img.src = cloth.photo;
       img.alt = "";
       img.className = "ro-sticker";
-      let x = it.x;
+      let x = it.x, tilt = 0;
       if (half) {
         x += (half === "L" ? -1 : 1) * (it.shift ?? it.w * OPEN_GAP);
         img.style.clipPath = half === "L" ? `inset(-30% ${(1 - it.split) * 100}% -30% -30%)` : `inset(-30% -30% -30% ${it.split * 100}%)`;
+        if (it.vopen) { tilt = half === "L" ? OPEN_ANGLE : -OPEN_ANGLE; img.style.transformOrigin = `${it.split * 100}% 0%`; }
+      } else if (it.slot === "tops" && hasOuter) {
+        img.style.clipPath = innerClip(it, doll); // アウターの下は袖を見せない
       }
       img.style.left = (x / BOARD_W * 100) + "%";
       img.style.top = (it.y / BOARD_H * 100) + "%";
       img.style.width = (it.w / BOARD_W * 100) + "%";
-      img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
+      // V字に傾けるときは、えりの真ん中を軸にしたいので、位置合わせを translate ではなく left/top でやる
+      if (tilt) {
+        const hh = it.w * (img.naturalHeight ? img.naturalHeight / img.naturalWidth : 1);
+        img.style.left = ((x - it.w / 2) / BOARD_W * 100) + "%";
+        img.style.transform = `rotate(${(it.rot || 0) + tilt}deg)`;
+        img.style.top = "0";
+        const setTop = () => { const r = img.naturalHeight / img.naturalWidth; img.style.top = ((it.y - it.w * r / 2) / BOARD_H * 100) + "%"; };
+        if (img.complete && img.naturalWidth) setTop(); else img.addEventListener("load", setTop, { once: true });
+      } else img.style.transform = `translate(-50%, -50%) rotate(${it.rot || 0}deg)`;
       img.style.zIndex = it.z || 10;
       if (cloth.isRaw) { img.dataset.raw = "1"; fuchiWhenReady(img); }
       stage.appendChild(img);
