@@ -2315,8 +2315,9 @@ function dollFrame(art, doll = board.doll) {
   const f = (doll.body || 100) / 100, lF = (doll.legs || 100) / 100;
   const ankle = m.ankle || (m.bottom - (m.bottom - m.crotchY) * 0.07);
   const prop = doll.prop || { t: 1.42, l: 1.65 }; // 身長が未設定なら158cmくらいの比率
-  const ts = clamp(prop.t * m.shoulderW / (m.crotchY - m.shoulderY), 0.75, 1.1);
-  const ls = clamp(prop.l * lF * m.shoulderW / (ankle - m.crotchY), 0.55, 1.1);
+  // legacy：前の比率（絵のまま）で保存されたコーデを表示するとき
+  const ts = doll.legacy ? 1 : clamp(prop.t * m.shoulderW / (m.crotchY - m.shoulderY), 0.75, 1.1);
+  const ls = doll.legacy ? 1 : clamp(prop.l * lF * m.shoulderW / (ankle - m.crotchY), 0.55, 1.1);
   const yC = m.shoulderY + (m.crotchY - m.shoulderY) * ts; // 新しい股の高さ
   const yA = yC + (ankle - m.crotchY) * ls;                 // 新しい足首の高さ
   // 元の絵の高さ y → 新しい高さ
@@ -3034,7 +3035,11 @@ async function fetchCoordes(tab) {
 function renderCoordeInto(stage, entry) {
   const c = entry.coorde, layout = c.layout || {};
   stage.innerHTML = '<svg class="doll" viewBox="0 0 300 400" aria-hidden="true"></svg><canvas class="doll-canvas" hidden></canvas>';
-  drawDollInto(stage, cleanDoll(layout.doll), null, layout.pose || null);
+  // 比率を変える前（12/7より前）に保存したコーデは、そのときのマネキンの比率で描く
+  // （服の位置はそのときのマネキンに合わせて保存されているので、今の比率で描くとずれる）
+  const doll = cleanDoll(layout.doll);
+  if (!layout.doll || !("legs" in layout.doll)) doll.legacy = true;
+  drawDollInto(stage, doll, null, layout.pose || null);
   (layout.items || []).forEach(it => {
     const cloth = entry.clothMap[it.clothId];
     if (!cloth || !cloth.photo) return; // 服が削除されていたら飛ばす
