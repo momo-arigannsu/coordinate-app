@@ -170,7 +170,7 @@
 
   /* ===== 下のナビゲーション ===== */
   nav {
-    position: fixed; bottom: 0; left: 0; right: 0;
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; /* シールより上、シート（40）より下 */
     display: flex;
     background: var(--card);
     border-top: 1px solid var(--line);
@@ -340,6 +340,7 @@
   .board-stage {
     position: relative; width: 100%; max-width: 420px; margin: 8px auto 0; aspect-ratio: 3 / 4;
     border-radius: 18px; overflow: hidden; touch-action: none;
+    isolation: isolate; /* シールの重なり順を台紙の中だけで完結させる（下のメニューに重ならない） */
     background-color: var(--card);
     background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px); background-size: 18px 18px;
     border: 1px solid var(--line);
