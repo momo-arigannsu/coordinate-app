@@ -2257,8 +2257,18 @@ async function analyzeTop(cloth) {
     const hs = [];
     for (let x = Math.round(w * 0.45); x <= Math.round(w * 0.55); x++) if (top[x] >= 0) hs.push(bot[x]);
     hs.sort((a, b) => a - b);
+    const hemPx = hs.length ? hs[Math.floor(hs.length / 2)] : h - 1;
+    let hemBody = null;
+    {
+      const y = Math.max(0, Math.round(hemPx - h * 0.06));
+      const runs = [];
+      for (let x = 0; x < w; x++) if (alpha(x, y)) { const s0 = x; while (x < w && alpha(x, y)) x++; runs.push([s0, x - 1]); }
+      const mid = runs.find(([a, b]) => a <= w / 2 && b >= w / 2);
+      // 袖口がすき間で分かれていて、真ん中の塊がシール全体より細ければ、それが体のすそ
+      if (mid && runs.length >= 3 && mid[1] - mid[0] < w * 0.9) hemBody = [mid[0] / w, mid[1] / w];
+    }
     res = {
-      hem: hs.length ? hs[Math.floor(hs.length / 2)] / h : 1,
+      hem: hemPx / h, hemBody,
       sleeves: hasSleeve(l, -1) && hasSleeve(r, 1),
       bust: b0 < 0 ? null : (b1 - b0) / w, bustCenter: b0 < 0 ? 0.5 : (b0 + b1) / 2 / w,
       torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
@@ -2642,7 +2652,7 @@ function renderBoard(petaCat) {
   // アウターの下のトップスを選んでいるときだけ「すそを出す／しまう」
   const hb = document.getElementById("selHem");
   hb.hidden = !(board.selected === "tops" && board.items.outer);
-  if (!hb.hidden) hb.textContent = sel.hemOut ? "すそをしまう" : "すそを出す";
+  if (!hb.hidden) hb.textContent = sel.hemOut !== false ? "すそをしまう" : "すそを出す";
   renderLayerRow();
   renderBoardDrawer();
 }
@@ -2664,7 +2674,7 @@ function innerClip(it, doll, outer) {
   const px = X => ((X - left) / it.w * 100).toFixed(2) + "%";
   const py = Y => ((Y - top) / h * 100).toFixed(2) + "%";
   const halfS = g.shoulderW * 0.55; // アウターのすそより上：肩幅まで（袖はアウターの中）
-  const halfH = g.hipW * 0.5;       // すそを出すとき：腰の幅まで（平置きで横にある袖口を見せない）
+  const halfH = g.hipW * 0.68;      // すそを出すとき：腰より少し広め（肌や下着が見えないように）
   // アウターの体のすその高さ（ここより下は、すそを「しまう」なら見せない）
   let cut = top + h * 1.3;
   if (outer) {
@@ -2672,7 +2682,13 @@ function innerClip(it, doll, outer) {
     cut = outer.y - oh / 2 + ((outer.shape && outer.shape.hem) || 0.95) * oh - 3;
   }
   const pts = [[px(150 - halfS), "-30%"], [px(150 + halfS), "-30%"], [px(150 + halfS), py(cut)]];
-  if (it.hemOut) pts.push([px(150 + halfH), py(cut)], [px(150 + halfH), "130%"], [px(150 - halfH), "130%"], [px(150 - halfH), py(cut)]);
+  if (it.hemOut !== false) {
+    // すその「体の部分」がわかっていればその幅で（袖口は見せない）。わからなければ腰より少し広め
+    const hb = it.shape && it.shape.hemBody;
+    const L = hb ? (hb[0] * 100).toFixed(2) + "%" : px(150 - halfH);
+    const R = hb ? (hb[1] * 100).toFixed(2) + "%" : px(150 + halfH);
+    pts.push([R, py(cut)], [R, "130%"], [L, "130%"], [L, py(cut)]);
+  }
   pts.push([px(150 - halfS), py(cut)]);
   return "polygon(" + pts.map(p => p.join(" ")).join(", ") + ")";
 }
@@ -2769,7 +2785,7 @@ document.querySelectorAll("#selTools button").forEach(b => b.addEventListener("c
   const act = b.dataset.act;
   if (act === "peel") return peel(cat);
   if (act === "open") { it.open = !it.open; return renderBoard(); }
-  if (act === "hem") { it.hemOut = !it.hemOut; return renderBoard(); }
+  if (act === "hem") { it.hemOut = it.hemOut === false; return renderBoard(); }
   if (act === "bigger")  it.w = Math.min(320, it.w * 1.08);
   if (act === "smaller") it.w = Math.max(20, it.w / 1.08);
   if (act === "left")  it.rot -= 5;
