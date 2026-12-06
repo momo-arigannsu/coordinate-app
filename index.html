@@ -718,6 +718,8 @@
     <div class="chips" id="dollBone"></div>
     <div id="artOnly">
       <label class="slider-row">体型 <span style="font-size:11px">細め</span><input type="range" id="dollBody" min="85" max="120" value="100"><span style="font-size:11px">しっかり</span></label>
+      <label class="slider-row">身長 <span style="font-size:11px">低め</span><input type="range" id="dollHeight" min="92" max="108" value="100"><span style="font-size:11px">高め</span></label>
+      <label class="slider-row">脚の長さ <span style="font-size:11px">短め</span><input type="range" id="dollLegs" min="90" max="112" value="100"><span style="font-size:11px">長め</span></label>
     </div>
     <div id="svgOnly">
       <label class="slider-row">腕の角度 <input type="range" id="dollArm" min="0" max="35" value="12"></label>
@@ -2036,15 +2038,15 @@ const Z = { shoes: 1, bottoms: 2, tops: 3, onepiece: 3, outer: 4, bag: 5, acc: 6
 const DOLL_ART = {
   heisei:  { name: "平成シール帳", ladies: {
     files: { straight: "doll_heisei_straight.png", wave: "doll_heisei_wave.png", natural: "doll_heisei_natural.png" },
-    meta: {"straight":{"w":367,"h":1362,"top":17,"bottom":1352,"neck":238,"shoulderY":301,"shoulderW":260,"waistY":495,"hipY":666,"hipW":248,"crotchY":677},"wave":{"w":367,"h":1362,"top":16,"bottom":1352,"neck":238,"shoulderY":306,"shoulderW":233,"waistY":494,"hipY":670,"hipW":226,"crotchY":679},"natural":{"w":367,"h":1362,"top":8,"bottom":1353,"neck":232,"shoulderY":295,"shoulderW":263,"waistY":495,"hipY":675,"hipW":235,"crotchY":704}}
+    meta: {"straight":{"w":367,"h":1362,"top":17,"bottom":1352,"neck":238,"shoulderY":301,"shoulderW":260,"waistY":495,"hipY":666,"hipW":248,"crotchY":677,"ankle":1216},"wave":{"w":367,"h":1362,"top":16,"bottom":1352,"neck":238,"shoulderY":306,"shoulderW":233,"waistY":494,"hipY":670,"hipW":226,"crotchY":679,"ankle":1206},"natural":{"w":367,"h":1362,"top":8,"bottom":1353,"neck":232,"shoulderY":295,"shoulderW":263,"waistY":495,"hipY":675,"hipW":235,"crotchY":704,"ankle":1209}}
   } },
   korean:  { name: "韓国っぽ", ladies: {
     files: { straight: "doll_korean_straight.png", wave: "doll_korean_wave.png", natural: "doll_korean_natural.png" },
-    meta: {"straight":{"w":358,"h":1247,"top":10,"bottom":1238,"neck":166,"shoulderY":237,"shoulderW":231,"waistY":407,"hipY":559,"hipW":216,"crotchY":572},"wave":{"w":358,"h":1247,"top":11,"bottom":1238,"neck":165,"shoulderY":238,"shoulderW":210,"waistY":406,"hipY":563,"hipW":195,"crotchY":574},"natural":{"w":358,"h":1247,"top":8,"bottom":1238,"neck":164,"shoulderY":234,"shoulderW":232,"waistY":407,"hipY":566,"hipW":207,"crotchY":574}}
+    meta: {"straight":{"w":358,"h":1247,"top":10,"bottom":1238,"neck":166,"shoulderY":237,"shoulderW":231,"waistY":407,"hipY":559,"hipW":216,"crotchY":572,"ankle":1103},"wave":{"w":358,"h":1247,"top":11,"bottom":1238,"neck":165,"shoulderY":238,"shoulderW":210,"waistY":406,"hipY":563,"hipW":195,"crotchY":574,"ankle":1107},"natural":{"w":358,"h":1247,"top":8,"bottom":1238,"neck":164,"shoulderY":234,"shoulderW":232,"waistY":407,"hipY":566,"hipW":207,"crotchY":574,"ankle":1101}}
   } },
   fashion: { name: "大人っぽ", ladies: {
     files: { straight: "doll_fashion_straight.png", wave: "doll_fashion_wave.png", natural: "doll_fashion_natural.png" },
-    meta: {"straight":{"w":358,"h":1189,"top":8,"bottom":1179,"neck":159,"shoulderY":223,"shoulderW":234,"waistY":393,"hipY":547,"hipW":220,"crotchY":574},"wave":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":159,"shoulderY":225,"shoulderW":208,"waistY":391,"hipY":556,"hipW":201,"crotchY":561},"natural":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":160,"shoulderY":224,"shoulderW":231,"waistY":393,"hipY":554,"hipW":204,"crotchY":561}}
+    meta: {"straight":{"w":358,"h":1189,"top":8,"bottom":1179,"neck":159,"shoulderY":223,"shoulderW":234,"waistY":393,"hipY":547,"hipW":220,"crotchY":574,"ankle":1053},"wave":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":159,"shoulderY":225,"shoulderW":208,"waistY":391,"hipY":556,"hipW":201,"crotchY":561,"ankle":1050},"natural":{"w":358,"h":1189,"top":8,"bottom":1180,"neck":160,"shoulderY":224,"shoulderW":231,"waistY":393,"hipY":554,"hipW":204,"crotchY":561,"ankle":1053}}
   } },
   simple:  { name: "シンプル" }
 };
@@ -2190,7 +2192,24 @@ async function analyzeTop(cloth) {
       while (x1 - dir >= 0 && x1 - dir < w && alpha(x1 - dir, y) && Math.abs(x1 - x0) < lim) x1 -= dir;
       return { x: (x0 + x1) / 2 / w, y: by / h };
     };
+    // 袖があるか（袖のつけ根が左右とも見つかって、外にしっかり出ている）
+    const hasSleeve = (cut, dir) => {
+      if (cut == null) return false;
+      let far = cut;
+      for (let x = cut; x >= 0 && x < w; x += dir) if (top[x] >= 0) far = x;
+      if (Math.abs(far - cut) <= w * 0.06) return false;
+      // 袖は肩から出ているので、袖の真ん中の列は上のほうから服がある
+      // （ワンピースのすそが広がっているだけなら、上の端が低い）
+      const mid = Math.round((far + cut) / 2);
+      return top[mid] >= 0 && top[mid] < h * 0.55;
+    };
+    // 胸まわりの幅：上から22%の高さの行で、服がある左右の端（袖なしの服・ワンピース用）
+    const by = Math.round(h * 0.22);
+    let b0 = -1, b1 = -1;
+    for (let x = 0; x < w; x++) if (alpha(x, by)) { if (b0 < 0) b0 = x; b1 = x; }
     res = {
+      sleeves: hasSleeve(l, -1) && hasSleeve(r, 1),
+      bust: b0 < 0 ? null : (b1 - b0) / w, bustCenter: b0 < 0 ? 0.5 : (b0 + b1) / 2 / w,
       torso: (tr - tl) / w, center: (tl + tr) / 2 / w,
       cuffL: cuff(left, -1), cuffR: cuff(right, 1)
     };
@@ -2207,9 +2226,8 @@ function poseFor(it, doll = board.doll) {
   if (!art || !img || !img.complete || !img.naturalWidth || !it.shape) return null;
   const parts = dollParts(art.file, img, art.m);
   if (!parts) return null;
-  const m = art.m, k = 380 / (m.bottom - m.top), f = (doll.body || 100) / 100;
-  const start = m.neck, end = m.shoulderY + 20;
-  const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
+  if (!it.shape.sleeves) return { l: 0, r: 0 }; // 袖なしの服は腕を下ろしたまま
+  const fr = dollFrame(art, doll), k = fr.k;
   const h = it.w * it.ratio;
   const out = {};
   parts.arms.forEach(a => {
@@ -2217,8 +2235,8 @@ function poseFor(it, doll = board.doll) {
     const key = a.dir < 0 ? "l" : "r";
     if (!cuff) { out[key] = 0; return; }
     // 台紙の上の位置にそろえる
-    const pX = 150 + (a.px - m.w / 2) * scaleAt(a.py) * k, pY = 10 + (a.py - m.top) * k;
-    const hX = pX + (a.hx - a.px) * k, hY = pY + (a.hy - a.py) * k;
+    const pX = fr.X(a.px, a.py), pY = fr.BY(a.py);
+    const hX = pX + (a.hx - a.px) * k * fr.armS, hY = pY + (a.hy - a.py) * k * fr.armS;
     // シールの真ん中を中心に、回した角度ぶん袖口の位置も回す
     const t = (it.rot || 0) * Math.PI / 180;
     const ox = (cuff.x - 0.5) * it.w, oy = (cuff.y - 0.5) * h;
@@ -2273,11 +2291,38 @@ function dollArt(doll = board.doll) {
   return { file: set.files[doll.bone], m: set.meta[doll.bone] };
 }
 // 絵の上の位置（ピクセル）→ 台紙の目盛り。頭のてっぺんを10、足の裏を390にそろえる
+// ==============================
+// マネキンの比率（頭と足はそのまま、胴と脚だけ縦に伸び縮みさせる）
+// 「ふつう」を本物の人に近い比率にする：脚（股〜足首）は肩幅の1.65倍、胴（肩〜股）は肩幅の1.42倍
+// そこから「身長」「脚の長さ」で、その人に合わせて少しだけ変えられる
+// ==============================
+function dollFrame(art, doll = board.doll) {
+  const m = art.m;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const f = (doll.body || 100) / 100, hF = (doll.height || 100) / 100, lF = (doll.legs || 100) / 100;
+  const ankle = m.ankle || (m.bottom - (m.bottom - m.crotchY) * 0.07);
+  const legBase = clamp(1.65 * m.shoulderW / (ankle - m.crotchY), 0.6, 1.05);
+  const torsoBase = clamp(1.42 * m.shoulderW / (m.crotchY - m.shoulderY), 0.8, 1.05);
+  const ts = torsoBase * hF, ls = legBase * hF * lF;
+  const yC = m.shoulderY + (m.crotchY - m.shoulderY) * ts; // 新しい股の高さ
+  const yA = yC + (ankle - m.crotchY) * ls;                 // 新しい足首の高さ
+  // 元の絵の高さ y → 新しい高さ
+  const Y = y => y <= m.shoulderY ? y : y <= m.crotchY ? m.shoulderY + (y - m.shoulderY) * ts : y <= ankle ? yC + (y - m.crotchY) * ls : yA + (y - ankle);
+  const vs = y => y <= m.shoulderY ? 1 : y <= m.crotchY ? ts : y <= ankle ? ls : 1; // その行の縦の倍率
+  // 横の倍率（体型）：首から肩にかけて少しずつ広げる
+  const start = m.neck, end = m.shoulderY + 20;
+  const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
+  const k = 380 / (Y(m.bottom) - Y(m.top)); // 台紙の高さにぴったり収める
+  return { m, f, k, ts, ls, Y, vs, scaleAt, armS: ts, H: Math.ceil(Y(m.h)),
+    X: (x, y) => 150 + (x - m.w / 2) * scaleAt(y) * k,   // 絵の位置 → 台紙の位置（横）
+    BY: y => 10 + (Y(y) - Y(m.top)) * k };               // 絵の位置 → 台紙の位置（縦）
+}
+
 function artGeom(a, doll = board.doll) {
   const m = a.m;
-  const k = 380 / (m.bottom - m.top);
-  const y = v => 10 + (v - m.top) * k;
-  const f = (doll.body || 100) / 100; // 体型（横の太さ）
+  const fr = dollFrame(a, doll);
+  const k = fr.k, y = fr.BY;
+  const f = fr.f; // 体型（横の太さ）
   return { k, f,
     neckY: y(m.neck), shoulderY: y(m.shoulderY), shoulderW: m.shoulderW * k * f,
     waistY: y(m.waistY), hipY: y(m.hipY), hipW: m.hipW * k * f, crotchY: y(m.crotchY), footY: y(m.bottom) };
@@ -2311,42 +2356,36 @@ function drawDollInto(container, doll, onFail, pose) {
     if (typeof pose === "function") pose = img ? pose() : null; // 絵が読めてから計算する
     svg.innerHTML = "";
     if (!img) { cv.hidden = true; return; } // 読み込み中
-    const m = art.m, f = (doll.body || 100) / 100;
-    // 体型：頭はそのまま、首から肩にかけて少しずつ広げて、肩から下は f 倍の幅にする
-    // （1行ずつ横に伸ばして描くので、首のところで段差ができない）
-    const open = pose && (pose.l || pose.r);
-    const cw = Math.ceil(m.w * (open ? 2.4 : 1.3)), ch = m.h; // 腕を開くときは横に広めに
+    const fr = dollFrame(art, doll), m = art.m;
+    const cw = Math.ceil(m.w * 2.4), ch = fr.H; // 腕を開いても切れないように横は広め
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     const ctx = cv.getContext("2d");
     ctx.clearRect(0, 0, cw, ch);
-    const start = m.neck, end = m.shoulderY + 20;
-    const scaleAt = y => y <= start ? 1 : y >= end ? f : 1 + (f - 1) * (y - start) / (end - start);
-    // 腕を開くときは、腕を抜いた体の絵を描いてから、腕を回して重ねる
-    const parts = open ? dollParts(art.file, img, m) : null;
+    // 腕を抜いた体を1行ずつ描く（横は体型、縦は胴・脚の長さに合わせて伸び縮み）
+    const parts = dollParts(art.file, img, m);
     const bodySrc = parts ? parts.body : img;
-    for (let y = 0; y < ch; y += 2) {
-      const dw = m.w * scaleAt(y);
-      ctx.drawImage(bodySrc, 0, y, m.w, 2, (cw - dw) / 2, y, dw, 2);
+    for (let y = 0; y < m.h; y += 2) {
+      const dw = m.w * fr.scaleAt(y);
+      ctx.drawImage(bodySrc, 0, y, m.w, 2, (cw - dw) / 2, fr.Y(y), dw, 2 * fr.vs(y) + 0.6);
     }
+    // 腕：肩の関節を軸に、服の袖に合わせて回す。長さは胴に合わせる
     if (parts) {
       parts.arms.forEach(a => {
-        const deg = a.dir < 0 ? pose.l : pose.r;
-        const st = (a.dir < 0 ? pose.sl : pose.sr) || 1; // 腕を少し伸ばす（袖が長いとき）
-        // 体型で横に広げたぶん、腕の位置もずらす
-        const px = cw / 2 + (a.px - m.w / 2) * scaleAt(a.py);
+        const deg = pose ? (a.dir < 0 ? pose.l : pose.r) || 0 : 0;
+        const st = pose ? (a.dir < 0 ? pose.sl : pose.sr) || 1 : 1; // 袖が長いときに少し伸ばす
+        const px = cw / 2 + (a.px - m.w / 2) * fr.scaleAt(a.py);
         const axis = Math.atan2(a.hy - a.py, a.hx - a.px); // 腕の向き
         ctx.save();
-        ctx.translate(px, a.py);
+        ctx.translate(px, fr.Y(a.py));
         ctx.rotate(-a.dir * deg * Math.PI / 180); // 左腕は時計回り、右腕は反時計回りで外へ
-        // 腕の向きにだけ伸ばす（太さは変えない）
-        ctx.rotate(axis); ctx.scale(st, 1); ctx.rotate(-axis);
+        ctx.rotate(axis); ctx.scale(st * fr.armS, fr.armS); ctx.rotate(-axis);
         ctx.drawImage(a.img, -a.px, -a.py);
         ctx.restore();
       });
     }
-    const k = 380 / (m.bottom - m.top);
+    const k = fr.k;
     cv.style.left = ((150 - cw * k / 2) / BOARD_W * 100) + "%";
-    cv.style.top = ((10 - m.top * k) / BOARD_H * 100) + "%";
+    cv.style.top = ((10 - fr.Y(m.top) * k) / BOARD_H * 100) + "%";
     cv.style.width = (cw * k / BOARD_W * 100) + "%";
     cv.style.height = (ch * k / BOARD_H * 100) + "%";
     cv.hidden = false;
@@ -2436,13 +2475,17 @@ async function placeCloth(cloth) {
   if (art && cloth.isRaw && (cat === "tops" || cat === "outer" || cat === "onepiece")) {
     shape = await analyzeTop(cloth);
     if (shape) rot = 0; // 腕の角度と合わせるので、傾けない
-    if (shape && shape.torso > 0.2 && shape.torso < 0.85) {
-      const g = artGeom(art);
+    const g = artGeom(art);
+    const maxH = (g.footY - g.shoulderY) * (cat === "tops" ? 0.75 : 0.97); // ワンピース・コートは足首まで入る
+    if (shape && shape.sleeves && shape.torso > 0.2 && shape.torso < 0.85) {
+      // 袖あり：袖を除いた体の部分の幅を肩幅に合わせる
       const torsoW = g.shoulderW * (cat === "outer" ? 1.22 : 1.12);
-      const maxH = (g.footY - g.shoulderY) * (cat === "tops" ? 0.75 : 0.95);
       w = Math.min(torsoW / shape.torso, maxH / r);
       x = box.cx + (0.5 - shape.center) * w; // 体の真ん中をマネキンの真ん中に
-      rot = 0; // 腕の角度と合わせるので、傾けない
+    } else if (shape && !shape.sleeves && shape.bust > 0.15) {
+      // 袖なし（キャミ・ワンピースなど）：胸まわりの幅を体の幅に合わせる。すそが広がっていても小さくならない
+      w = Math.min(g.shoulderW * 0.92 / shape.bust, maxH / r);
+      x = box.cx + (0.5 - shape.bustCenter) * w;
     }
   }
   const keepZ = board.items[cat] && board.items[cat].cloth.id === cloth.id ? board.items[cat].z : null;
@@ -2628,7 +2671,7 @@ async function refitAll() {
 // ==============================
 // わたしの設定（アカウントに保存）：わたしのマネキン・シールの白フチの太さ
 // ==============================
-const DEFAULT_DOLL = { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100 };
+const DEFAULT_DOLL = { type: "ladies", bone: "straight", arm: 12, shoulder: 100, style: "heisei", body: 100, height: 100, legs: 100 };
 let mySettings = { doll: { ...DEFAULT_DOLL }, fuchi: "normal" };
 let settingsColumnMissing = false; // SQL（settings列）がまだのとき
 
@@ -2723,10 +2766,12 @@ function setupDollSettings() {
   document.getElementById("artOnly").hidden = !hasArt;
   document.getElementById("dollArm").value = d.arm;
   document.getElementById("dollBody").value = d.body || 100;
+  document.getElementById("dollHeight").value = d.height || 100;
+  document.getElementById("dollLegs").value = d.legs || 100;
   document.getElementById("dollShoulder").value = d.shoulder;
   drawDollInto(document.getElementById("dollEdStage"), d, setupDollSettings);
 }
-const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body" };
+const SLIDER_KEYS = { dollArm: "arm", dollShoulder: "shoulder", dollBody: "body", dollHeight: "height", dollLegs: "legs" };
 Object.entries(SLIDER_KEYS).forEach(([id, key]) => {
   // 動かしてる間ずっと、上のマネキンが変わる
   document.getElementById(id).addEventListener("input", e => {
